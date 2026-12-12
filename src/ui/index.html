@@ -1,0 +1,361 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PulseGuard · Bed 4</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Narrow:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#071114; --panel:#0d1b20; --panel2:#11242a; --rule:#1d353c; --mute:#6f8c93; --text:#d9e6e8;
+  --hr:#4ee38a; --spo2:#41d3f0; --high:#ff4a3d; --med:#ffc23d; --low:#7fb6ff; --ok:#4ee38a;
+  --num:"Archivo Narrow","Roboto Condensed","Arial Narrow",sans-serif;
+  --sans:"IBM Plex Sans",system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+}
+*{box-sizing:border-box;margin:0}
+html,body{background:var(--ink);color:var(--text);font:14px/1.4 var(--sans)}
+button{font:inherit;color:inherit}
+button:focus-visible{outline:2px solid var(--spo2);outline-offset:2px}
+.wrap{max-width:1440px;margin:0 auto;padding:14px 18px 28px}
+
+/* header */
+header{display:flex;align-items:center;gap:18px;padding:4px 2px 12px;border-bottom:1px solid var(--rule)}
+.brand{font:700 22px var(--num);letter-spacing:.02em;display:flex;align-items:center;gap:9px}
+.brand svg{width:22px;height:22px}
+.pt{color:var(--mute);font-size:13px}
+.pt b{color:var(--text);font-weight:500}
+.sp{flex:1}
+.badge{font:500 11px var(--mono);text-transform:uppercase;letter-spacing:.06em;padding:4px 8px;border:1px solid var(--rule);border-radius:4px;color:var(--mute)}
+.badge.rt{color:var(--hr);border-color:#1f5a3a}
+.badge.shim{color:var(--med);border-color:#5b4a1d}
+#clock{font:500 20px var(--num);letter-spacing:.04em}
+
+/* alarm bar */
+#alarmbar{margin:12px 0;border-radius:6px;padding:10px 14px;display:flex;align-items:center;gap:14px;min-height:50px;background:var(--panel);border:1px solid var(--rule);transition:background .2s}
+#alarmbar .lbl{font:700 22px var(--num);letter-spacing:.05em;text-transform:uppercase}
+#alarmbar .sub{color:var(--mute);font-size:12px}
+#alarmbar.p3{background:var(--high);border-color:var(--high);color:#1a0402;animation:flash 0.5s steps(1) infinite}
+#alarmbar.p2{background:var(--med);border-color:var(--med);color:#241a02}
+#alarmbar.p1{background:#14304a;border-color:var(--low);color:var(--low)}
+#alarmbar.p3 .sub,#alarmbar.p2 .sub{color:inherit;opacity:.75}
+@keyframes flash{50%{background:#7a1610;color:#ffd9d5}}
+@media (prefers-reduced-motion:reduce){#alarmbar.p3{animation:none}}
+#alarmbar .silence{margin-left:auto;background:transparent;border:1px solid currentColor;border-radius:4px;padding:6px 12px;cursor:pointer;font-weight:600}
+
+/* main grid */
+.monitor{display:grid;grid-template-columns:1fr 300px;gap:12px}
+.strips{background:#030a0c;border:1px solid var(--rule);border-radius:6px;padding:8px 0;position:relative}
+.strip{position:relative;height:170px}
+.strip+.strip{border-top:1px dashed #12262b}
+.strip canvas{width:100%;height:100%;display:block}
+.strip .tag{position:absolute;left:12px;top:6px;font:600 12px var(--mono);letter-spacing:.05em}
+.strip .scale{position:absolute;right:12px;top:6px;font:11px var(--mono);color:var(--mute)}
+.vitals{display:grid;grid-template-rows:1fr 1fr;gap:12px}
+.vital{background:var(--panel);border:1px solid var(--rule);border-radius:6px;padding:10px 14px 40px;position:relative;overflow:hidden}
+.vital .h{display:flex;justify-content:space-between;font:600 12px var(--mono);letter-spacing:.06em}
+.vital .lim{color:var(--mute);font-weight:400;text-align:right;line-height:1.25}
+.vital .v{font:700 108px/0.95 var(--num);letter-spacing:-.02em;margin-top:6px;font-variant-numeric:tabular-nums}
+.vital .u{font:500 14px var(--mono);color:var(--mute)}
+.vital.hr{color:var(--hr)} .vital.sp{color:var(--spo2)}
+.vital.alarm{box-shadow:inset 0 0 0 2px var(--high)}
+.vital.alarm .v{color:var(--high)}
+.vital .spark{position:absolute;left:0;right:0;bottom:0;height:30px;width:100%;opacity:.55;border-top:1px solid #15292f}
+
+/* isolation lanes - signature */
+.lanes{margin-top:12px;background:var(--panel);border:1px solid var(--rule);border-radius:6px;padding:12px 14px}
+.sec-h{display:flex;align-items:baseline;gap:12px;margin-bottom:10px}
+.sec-h h2{font:600 13px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--text)}
+.sec-h p{color:var(--mute);font-size:12px}
+.lane{display:grid;grid-template-columns:150px 1fr 150px;gap:12px;align-items:center;height:34px}
+.lane .nm{font:500 13px var(--mono)}
+.lane .nm small{display:block;color:var(--mute);font-size:11px}
+.lane .bar{position:relative;height:18px;background:#0a161a;border-radius:3px;overflow:hidden}
+.lane .bar i{position:absolute;top:0;bottom:0;border-radius:2px}
+.lane .bar i.up{background:#1f5a3a}
+.lane .bar i.up.core{background:#2c7b52}
+.lane .bar i.down{background:repeating-linear-gradient(135deg,#5e1813 0 4px,#2a0c09 4px 8px)}
+.lane .bar b{position:absolute;top:0;bottom:0;width:3px;margin-left:-1px;background:var(--med)}
+.lane .st{font:12px var(--mono);color:var(--mute);text-align:right}
+.lane .st .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:var(--ok)}
+.lane .st .dot.off{background:var(--high)}
+.axis{display:grid;grid-template-columns:150px 1fr 150px;gap:12px;font:11px var(--mono);color:var(--mute);margin-top:2px}
+.axis div{display:flex;justify-content:space-between}
+
+/* bottom row */
+.row{display:grid;grid-template-columns:1.15fr 1fr 0.95fr;gap:12px;margin-top:12px}
+.card{background:var(--panel);border:1px solid var(--rule);border-radius:6px;padding:12px 14px;min-width:0}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
+.kpi{background:var(--panel2);border-radius:4px;padding:8px 10px}
+.kpi .k{font:11px var(--mono);color:var(--mute);text-transform:uppercase;letter-spacing:.05em}
+.kpi .n{font:700 26px var(--num);font-variant-numeric:tabular-nums}
+.kpi .n small{font:500 12px var(--mono);color:var(--mute);margin-left:3px}
+.kpi.good .n{color:var(--hr)} .kpi.bad .n{color:var(--high)}
+#hist{width:100%;height:120px;display:block}
+.note{font-size:12px;color:var(--mute);margin-top:6px}
+.events{list-style:none;padding:0;max-height:262px;overflow:auto;font:12.5px var(--mono)}
+.events li{display:grid;grid-template-columns:74px 14px 1fr auto;gap:8px;padding:5px 2px;border-bottom:1px solid #15292f;align-items:center}
+.events li .t{color:var(--mute)}
+.events li .pi{width:10px;height:10px;border-radius:2px}
+.events li.clr{color:var(--mute)}
+.events li .lat{color:var(--mute);font-size:11px}
+.events li.blackout{background:rgba(255,194,61,.08)}
+.empty{color:var(--mute);font-size:13px;padding:14px 0}
+
+.console h3{font:600 11px var(--mono);color:var(--mute);text-transform:uppercase;letter-spacing:.07em;margin:10px 0 6px}
+.console h3:first-of-type{margin-top:0}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{background:var(--panel2);border:1px solid var(--rule);border-radius:4px;padding:6px 10px;cursor:pointer;font-size:13px}
+.seg button[aria-pressed=true]{border-color:var(--spo2);color:var(--spo2)}
+.drill{display:grid;gap:6px}
+.drill button{display:flex;justify-content:space-between;align-items:center;text-align:left;background:var(--panel2);border:1px solid var(--rule);border-radius:4px;padding:8px 10px;cursor:pointer}
+.drill button:hover{border-color:var(--high)}
+.drill button span{color:var(--mute);font-size:12px}
+.drill button.primary{border-color:#6b2019;background:#2a100d}
+.toggle{display:flex;align-items:center;justify-content:space-between;background:var(--panel2);border:1px solid var(--rule);border-radius:4px;padding:8px 10px;cursor:pointer;width:100%}
+.toggle[aria-pressed=true]{border-color:var(--med);color:var(--med)}
+
+/* blackout overlay + recap */
+#down{position:fixed;inset:0;background:rgba(3,8,10,.9);display:none;align-items:center;justify-content:center;z-index:10}
+#down.show{display:flex}
+#down .box{max-width:560px;text-align:center;padding:30px}
+#down .big{font:700 34px var(--num);color:var(--med);letter-spacing:.02em}
+#down p{color:var(--mute);margin-top:10px}
+#down .ctr{font:500 15px var(--mono);margin-top:16px;color:var(--text)}
+#recap{position:fixed;right:18px;bottom:18px;width:420px;background:#14262b;border:1px solid var(--med);border-radius:8px;padding:14px 16px;z-index:9;display:none;box-shadow:0 10px 40px rgba(0,0,0,.5)}
+#recap.show{display:block}
+#recap h4{font:700 20px var(--num);color:var(--med)}
+#recap p{color:var(--mute);font-size:12.5px;margin:4px 0 8px}
+#recap ul{list-style:none;padding:0;font:13px var(--mono)}
+#recap li{padding:3px 0;display:flex;justify-content:space-between}
+#recap button{margin-top:10px;background:transparent;border:1px solid var(--rule);border-radius:4px;padding:5px 10px;cursor:pointer}
+
+@media (max-width:1100px){.monitor{grid-template-columns:1fr}.vitals{grid-template-columns:1fr 1fr;grid-template-rows:auto}.row{grid-template-columns:1fr}.lane,.axis{grid-template-columns:110px 1fr 110px}}
+@media (max-width:640px){.vital .v{font-size:72px}header{flex-wrap:wrap}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand"><svg viewBox="0 0 24 24" fill="none" stroke="#4ee38a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h4l2-5 4 11 3-8 2 2h5"/></svg>PulseGuard</div>
+    <div class="pt">Bed <b>4</b> · ICU-B · Adult · <b>Demo patient</b></div>
+    <div class="sp"></div>
+    <span class="badge" id="plat">—</span>
+    <span class="badge" id="sched">—</span>
+    <div id="clock">--:--:--</div>
+  </header>
+
+  <div id="alarmbar" role="status" aria-live="assertive">
+    <div><div class="lbl" id="alarmtxt">Connecting…</div><div class="sub" id="alarmsub">Waiting for alarm core</div></div>
+    <button class="silence" id="silence">Pause audio 2:00</button>
+  </div>
+
+  <section class="monitor">
+    <div class="strips">
+      <div class="strip"><canvas id="ecg"></canvas><span class="tag" id="tag1" style="color:var(--hr)">II · ECG</span><span class="scale" id="scale1">25 mm/s · 1 mV</span></div>
+      <div class="strip"><canvas id="pleth"></canvas><span class="tag" id="tag2" style="color:var(--spo2)">PLETH</span><span class="scale" id="sqi">perfusion</span></div>
+    </div>
+    <div class="vitals">
+      <div class="vital hr" id="vhr"><div class="h"><span>HR</span><span class="lim">120<br>50</span></div><div class="v" id="hr">--</div><div class="u">bpm</div><canvas class="spark" id="sphr"></canvas></div>
+      <div class="vital sp" id="vsp"><div class="h"><span>SpO₂</span><span class="lim">100<br>90</span></div><div class="v" id="spo2">--</div><div class="u">%</div><canvas class="spark" id="spsp"></canvas></div>
+    </div>
+  </section>
+
+  <section class="lanes">
+    <div class="sec-h"><h2>Fault isolation</h2><p>Each component is its own process. Hatching = down, amber tick = restarted. Only the alarm core lane decides patient safety.</p></div>
+    <div id="lanes"></div>
+    <div class="axis"><span></span><div><span id="ax0">−120 s</span><span>−60 s</span><span>now</span></div><span></span></div>
+  </section>
+
+  <section class="row">
+    <div class="card">
+      <div class="sec-h"><h2>Timing evidence</h2><p>Alarm core 100 Hz tick, measured on target</p></div>
+      <div class="kpis">
+        <div class="kpi" id="kmiss"><div class="k">Deadline misses</div><div class="n" id="miss">0</div></div>
+        <div class="kpi"><div class="k">Worst tick jitter</div><div class="n" id="jmax">0<small>µs</small></div></div>
+        <div class="kpi"><div class="k">Sensor-loss detect</div><div class="n" id="ldet">—<small>ms</small></div></div>
+      </div>
+      <canvas id="hist"></canvas>
+      <div class="note" id="tnote">Histogram of tick wake-up lateness. Deadline: 2,000 µs.</div>
+    </div>
+    <div class="card">
+      <div class="sec-h"><h2>Alarm log</h2><p id="evcount">Kept by the core, not the display</p></div>
+      <ul class="events" id="events"><li class="empty">No alarms yet.</li></ul>
+    </div>
+    <div class="card console">
+      <div class="sec-h"><h2>Operator console</h2><p>Demo controls</p></div>
+      <h3>Patient condition</h3>
+      <div class="seg" id="scn"></div>
+      <h3>Fault drills</h3>
+      <div class="drill">
+        <button class="primary" data-kill="display" data-inject="desaturation" data-hold="6000">Kill display for 6 s + start desaturation<span>headline test</span></button>
+        <button data-crash="1">Crash display (NULL dereference)<span>UI bug</span></button>
+        <button data-kill="sensor" data-hold="3000">Kill sensor for 3 s<span>driver fault</span></button>
+        <button data-kill="core">Kill alarm core<span>watchdog restart</span></button>
+      </div>
+      <h3>Load</h3>
+      <button class="toggle" id="stress" aria-pressed="false"><span>CPU stress (all cores, below core priority)</span><b id="stressst">Off</b></button>
+    </div>
+  </section>
+</div>
+
+<div id="down" role="alert"><div class="box">
+  <div class="big">Display process restarting</div>
+  <p>This screen is down. The alarm core keeps evaluating every 10 ms in its own process, and its alarm log lives in shared memory owned by the supervisor.</p>
+  <div class="ctr" id="downfor">down 0.0 s</div>
+</div></div>
+<div id="recap" role="status"><h4>While the display was down</h4><p id="recapsub"></p><ul id="recapl"></ul><button id="recapx">Dismiss</button></div>
+
+<script>
+const $=id=>document.getElementById(id);
+const PRIO_COL=['', 'var(--low)','var(--med)','var(--high)'];
+const SCN=['normal','tachycardia','bradycardia','desaturation','asystole','dropout'];
+const SCN_L={normal:'Normal sinus',tachycardia:'Tachycardia',bradycardia:'Bradycardia',desaturation:'Desaturation',asystole:'Asystole',dropout:'Probe off'};
+let st=null, waveIdx=0, lastDisplayPid=0, lastSeenEvt=null, downSince=0, ok=true, fails=0;
+
+/* ---------- sweep waveform renderer (monitor-style erase bar) ---------- */
+function Strip(canvas, color, lo, hi){
+  const ctx=canvas.getContext('2d'); let w=0,h=0,x=0,lastY=null; const dpr=window.devicePixelRatio||1;
+  const pxPerSample=()=> (w/ (250*6));         // 6 s across the strip
+  function resize(){ const r=canvas.getBoundingClientRect(); w=r.width; h=r.height; canvas.width=w*dpr; canvas.height=h*dpr; ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,w,h); x=0; lastY=null; grid(0,w); }
+  function grid(x0,x1){ ctx.save(); ctx.strokeStyle='#0c1d21'; ctx.lineWidth=1; for(let gx=Math.ceil(x0/25)*25; gx<x1; gx+=25){ctx.beginPath();ctx.moveTo(gx+.5,0);ctx.lineTo(gx+.5,h);ctx.stroke();} for(let gy=0;gy<h;gy+=25){ctx.beginPath();ctx.moveTo(x0,gy+.5);ctx.lineTo(x1,gy+.5);ctx.stroke();} ctx.restore(); }
+  function push(arr){
+    if(!w) resize();
+    const dx=pxPerSample();
+    ctx.lineWidth=2; ctx.strokeStyle=color; ctx.lineJoin='round';
+    for(const v of arr){
+      const y=h-((v-lo)/(hi-lo))*h;
+      const nx=x+dx;
+      ctx.clearRect(x+1, 0, 14, h); grid(x+1, x+15);
+      if(lastY!==null && v!==null){ ctx.beginPath(); ctx.moveTo(x,lastY); ctx.lineTo(nx,y); ctx.stroke(); }
+      lastY=y; x=nx; if(x>=w){x=0; lastY=null;}
+    }
+  }
+  function flat(n){ push(new Array(n).fill(null)); }
+  window.addEventListener('resize',resize); return {push,flat,resize};
+}
+const ecg=Strip($('ecg'),'#4ee38a',-0.5,1.4), pleth=Strip($('pleth'),'#41d3f0',-0.05,1.15);
+
+function spark(c,data,color,lo,hi){
+  const r=c.getBoundingClientRect(),d=window.devicePixelRatio||1; c.width=r.width*d;c.height=r.height*d;
+  const x=c.getContext('2d'); x.setTransform(d,0,0,d,0,0); x.clearRect(0,0,r.width,r.height);
+  const v=data.slice(-120); if(v.length<2)return; x.strokeStyle=color; x.lineWidth=1.5; x.beginPath(); let s=false;
+  v.forEach((p,i)=>{ if(p==null||p<0){s=false;return;} const px=i/(119)*r.width, py=r.height-((Math.min(hi,Math.max(lo,p))-lo)/(hi-lo))*r.height; s?x.lineTo(px,py):x.moveTo(px,py); s=true; }); x.stroke();
+}
+
+function hist(c,bins,deadlineBin){
+  const r=c.getBoundingClientRect(),d=window.devicePixelRatio||1; c.width=r.width*d;c.height=r.height*d;
+  const x=c.getContext('2d'); x.setTransform(d,0,0,d,0,0); x.clearRect(0,0,r.width,r.height);
+  const labels=['<10','<25','<50','<100','<250','<500','<1k','≥1k µs'], tot=bins.reduce((a,b)=>a+b,0)||1;
+  const bw=r.width/8, H=r.height-18;
+  bins.forEach((b,i)=>{ const f=b/tot, hh=b? Math.max(2, Math.sqrt(f)*H):0;
+    x.fillStyle= i>=7? '#ff4a3d' : i>=5? '#ffc23d' : '#2c7b52'; x.fillRect(i*bw+4,H-hh,bw-8,hh);
+    x.fillStyle='#6f8c93'; x.font='10px IBM Plex Mono, monospace'; x.textAlign='center'; x.fillText(labels[i],i*bw+bw/2,r.height-4);
+    if(b){ x.fillStyle='#d9e6e8'; x.fillText((f*100).toFixed(f<0.01?2:1)+'%',i*bw+bw/2,Math.max(10,H-hh-4)); }
+  });
+}
+
+/* ---------- lanes ---------- */
+const LANE_L={pg_core:['Alarm core','prio 50 · RR'],pg_sensor:['Sensor','prio 45 · RR'],pg_display:['Display','prio 10 · RR'],pg_stress:['CPU stress','prio 9 · RR']};
+function lanes(s){
+  const W=120000, now=s.now_ms, t0=now-W; let html='';
+  for(const p of s.procs){
+    if(p.name==='pg_stress' && !p.wanted && !p.hist.length) continue;
+    const segs=[]; let cur=null;
+    const hs=p.hist.slice();
+    let state=null, since=s.boot_ms;
+    for(const [t,up] of hs){ if(state!==null) segs.push([since,t,state]); state=up; since=t; }
+    if(state!==null) segs.push([since,now,state]);
+    let bars='';
+    for(const [a,b,up] of segs){ if(b<t0) continue; const l=Math.max(0,(a-t0)/W*100), r=Math.min(100,(b-t0)/W*100); if(r<=l) continue;
+      bars+=`<i class="${up?'up':'down'} ${p.name==='pg_core'?'core':''}" style="left:${l}%;width:${Math.max(r-l, up?0:0.6)}%"></i>`; }
+    /* restart markers: every 'up' transition after the first */
+    hs.forEach(([t,up],k)=>{ if(up && k>0 && t>=t0) bars+=`<b title="restarted" style="left:${(t-t0)/W*100}%"></b>`; });
+    const L=LANE_L[p.name]||[p.name,''];
+    html+=`<div class="lane"><div class="nm">${L[0]}<small>${L[1]}</small></div><div class="bar">${bars}</div>
+      <div class="st"><span class="dot ${p.alive?'':'off'}"></span>${p.alive?('pid '+p.pid):'restarting'} · ↻${p.restarts}</div></div>`;
+  }
+  $('lanes').innerHTML=html;
+}
+
+/* ---------- state ---------- */
+const fmtT=ms=>{ const d=new Date(Date.now()-(st.now_ms-ms)); return d.toTimeString().slice(0,8); };
+function render(s){
+  $('plat').textContent=s.platform; $('plat').className='badge '+(s.qnx?'rt':'shim');
+  $('sched').textContent=s.qnx?'real-time':'host shim · no RT'; $('sched').className='badge '+(s.qnx?'rt':'shim');
+  const v=s.vitals, a=s.alarms;
+  $('hr').textContent = v.hr==null||v.hr<0 ? '--' : Math.round(v.hr);
+  $('spo2').textContent = v.spo2==null||v.spo2<0 ? '--' : Math.round(v.spo2);
+  $('vhr').classList.toggle('alarm', a.active.some(n=>/CARDIA|ASYSTOLE/.test(n)));
+  $('vsp').classList.toggle('alarm', a.active.some(n=>/SpO2/.test(n)));
+  $('sqi').textContent = v.sensor_ok ? 'signal OK' : 'NO SIGNAL';
+  const realS = (v.scenario & 256) != 0;
+  $('tag1').textContent = realS ? 'IR · PPG' : 'II · ECG';
+  $('tag2').textContent = realS ? 'RED · PPG' : 'PLETH';
+  $('scale1').textContent = realS ? 'PPG · 200 Hz' : '25 mm/s · 1 mV';
+  const bar=$('alarmbar'); bar.className = a.top? 'p'+a.top : '';
+  if(a.active.length){ $('alarmtxt').textContent=a.active.join(' · ');
+    $('alarmsub').textContent=(a.top===3?'High priority':a.top===2?'Medium priority':'Advisory')+(a.silenced_s>0?` · audio paused ${Math.ceil(a.silenced_s)} s`:''); }
+  else { $('alarmtxt').textContent='No active alarms'; $('alarmsub').textContent=`Alarm core pid ${s.core.pid} · heartbeat ${s.core.hb_age_ms.toFixed(1)} ms ago · ${SCN_L[v.scenario]||v.scenario}`; }
+  $('silence').textContent = a.silenced_s>0 ? 'Resume audio' : 'Pause audio 2:00';
+
+  spark($('sphr'), s.trend.hr, '#4ee38a', 20, 180); spark($('spsp'), s.trend.spo2, '#41d3f0', 70, 100);
+  lanes(s);
+
+  const c=s.core; $('miss').textContent=c.misses.toLocaleString(); $('kmiss').className='kpi '+(c.misses?'bad':'good');
+  $('jmax').innerHTML=c.jit_max_us.toLocaleString()+'<small>µs</small>';
+  $('ldet').innerHTML=(c.loss_detect_us? (c.loss_detect_us/1000).toFixed(1):'—')+'<small>ms</small>';
+  hist($('hist'), c.jit_hist);
+  $('tnote').textContent=`${c.ticks.toLocaleString()} ticks · deadline ${c.deadline_us.toLocaleString()} µs · sample→core latency avg ${c.lat_avg_us.toFixed(0)} µs, max ${c.lat_max_us.toLocaleString()} µs${s.stress?' · CPU stress ON':''}`;
+
+  const ev=s.events;
+  $('evcount').textContent = ev.length? `${ev.length} most recent · kept by the core, not the display` : 'Kept by the core, not the display';
+  $('events').innerHTML = ev.length? ev.map(e=>`<li class="${e.raised?'':'clr'} ${blackouts.some(([a,b])=>e.t_ms>=a&&e.t_ms<=b)?'blackout':''}"><span class="t">${fmtT(e.t_ms)}</span><span class="pi" style="background:${e.raised?PRIO_COL[e.prio]:'transparent'};border:1px solid ${PRIO_COL[e.prio]}"></span><span>${e.raised?'':'cleared · '}${e.name}</span><span class="lat">${e.raised&&e.lat_us?'+'+(e.lat_us>=10000?(e.lat_us/1000).toFixed(0)+' ms':(e.lat_us/1000).toFixed(2)+' ms'):''}</span></li>`).join('') : '<li class="empty">No alarms yet. Pick a patient condition to trigger one.</li>';
+
+  document.querySelectorAll('#scn button').forEach(b=>b.setAttribute('aria-pressed', b.dataset.s==(v.scenario&255)));
+  $('stress').setAttribute('aria-pressed', s.stress); $('stressst').textContent=s.stress?'On':'Off';
+}
+
+const blackouts=[];
+function onReconnect(s){
+  const now=s.now_ms, gone=downSince? (performance.now()-downSince):0;
+  const from=now-gone-500;
+  blackouts.push([from, now]);
+  const missed=s.events.filter(e=>e.t_ms>=from && e.raised);
+  const prev=lastDisplayPid;
+  $('recapsub').textContent=`Display was down ${(gone/1000).toFixed(1)} s (pid ${prev} → ${s.display_pid}). Alarm core pid ${s.core.pid} never stopped: ${missed.length} alarm${missed.length===1?'':'s'} raised meanwhile.`;
+  $('recapl').innerHTML = missed.length? missed.reverse().map(e=>`<li><span style="color:${PRIO_COL[e.prio]}">${e.name}</span><span>+${(e.lat_us/1000).toFixed(2)} ms</span></li>`).join('') : '<li>No alarms during the gap.</li>';
+  $('recap').classList.add('show');
+}
+
+async function pollState(){
+  try{
+    const r=await fetch('/api/state',{cache:'no-store'}); const s=await r.json();
+    if(!ok || (lastDisplayPid && s.display_pid!==lastDisplayPid)){ $('down').classList.remove('show'); onReconnect(s); }
+    ok=true; fails=0; downSince=0; st=s; lastDisplayPid=s.display_pid; render(s);
+  }catch(e){
+    if(++fails>=2 && ok){ ok=false; downSince=performance.now()-500; $('down').classList.add('show'); }
+  }
+}
+async function pollWave(){
+  if(!ok) { ecg.flat(25); pleth.flat(25); return; }
+  try{
+    const r=await fetch('/api/wave?from='+waveIdx,{cache:'no-store'}); const w=await r.json();
+    if(waveIdx===0||w.to<waveIdx){ waveIdx=w.to; return; }
+    waveIdx=w.to; ecg.push(w.ecg); pleth.push(w.pleth);
+  }catch(e){}
+}
+setInterval(pollState,250); setInterval(pollWave,100);
+setInterval(()=>{ $('clock').textContent=new Date().toTimeString().slice(0,8); if(downSince) $('downfor').textContent='down '+((performance.now()-downSince)/1000).toFixed(1)+' s · reconnecting…'; },100);
+
+const ctl=q=>fetch('/api/ctl?'+q,{method:'POST'}).catch(()=>{});
+$('scn').innerHTML=SCN.map(s=>`<button data-s="${s}" aria-pressed="false">${SCN_L[s]}</button>`).join('');
+$('scn').onclick=e=>{const b=e.target.closest('button'); if(b) ctl('scenario='+b.dataset.s);};
+document.querySelector('.drill').onclick=e=>{const b=e.target.closest('button'); if(!b)return;
+  if(b.dataset.crash) ctl('crash=1'); else ctl('kill='+b.dataset.kill+(b.dataset.inject?'&inject='+b.dataset.inject:'')+(b.dataset.hold?'&hold='+b.dataset.hold:'')); };
+$('stress').onclick=()=>ctl('stress='+(st&&st.stress?0:1));
+$('silence').onclick=()=>ctl('silence='+(st&&st.alarms.silenced_s>0?0:1));
+$('recapx').onclick=()=>$('recap').classList.remove('show');
+</script>
+</body>
+</html>

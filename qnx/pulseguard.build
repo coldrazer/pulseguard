@@ -1,0 +1,14 @@
+# Fragment to add PulseGuard to a QNX 8.0 IFS / system image buildfile.
+# Paste into the [+script] startup section and the file list of your
+# board's buildfile (e.g. the RPi5 or QEMU BSP image), then rebuild with mkifs.
+#
+# --- in the startup script, after networking is up ---
+#   display_msg "Starting PulseGuard"
+#   /usr/bin/pulseguard/pg_supervisor --port 8080 &
+#
+# --- in the file list ---
+[perms=0755] /usr/bin/pulseguard/pg_supervisor=build/qnx-aarch64le/pg_supervisor
+[perms=0755] /usr/bin/pulseguard/pg_core=build/qnx-aarch64le/pg_core
+[perms=0755] /usr/bin/pulseguard/pg_sensor=build/qnx-aarch64le/pg_sensor
+[perms=0755] /usr/bin/pulseguard/pg_display=build/qnx-aarch64le/pg_display
+[perms=0755] /usr/bin/pulseguard/pg_stress=build/qnx-aarch64le/pg_stress

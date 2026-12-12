@@ -1,0 +1,3 @@
+# local/snippets/ifs_files.custom
+# sshd looks for /usr/libexec/sshd-auth; point it at the copy in /system/bin
+[type=link] /usr/libexec/sshd-auth=/system/bin/sshd-auth
