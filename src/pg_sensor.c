@@ -6,7 +6,7 @@
  *
  *   1. MAX30102 pulse oximeter over I2C (default when the bus is reachable).
  *      Linux:   i2c-dev (ioctl I2C_SLAVE), e.g. /dev/i2c-1 on a Raspberry Pi.
- *      QNX:     devctl(DCMD_I2C_SEND / DCMD_I2C_RECV) against the I2C
+ *      QNX:     devctl(DCMD_I2C_SEND / DCMD_I2C_SENDRECV) against the I2C
  *               resource manager (e.g. /dev/i2c1), per the QNX I2C framework.
  *      The FIFO is polled at the 250 Hz loop; each new FIFO sample updates
  *      a small filter bank:
@@ -87,6 +87,7 @@ static int wr_reg(int fd, uint8_t addr, uint8_t reg, uint8_t val)
 static int rd_regs(int fd, uint8_t addr, uint8_t reg, uint8_t *buf, int n)
 {
     (void)addr;
+    if (n <= 0) return -1;
     if (write(fd, &reg, 1) != 1) return -1;
     return read(fd, buf, (size_t)n) == n ? 0 : -1;
 }
@@ -94,10 +95,10 @@ static int rd_regs(int fd, uint8_t addr, uint8_t reg, uint8_t *buf, int n)
 #elif defined(__QNXNTO__)
 /*
  * QNX I2C resource manager, per the QNX I2C framework documentation:
- *   devctl(fd, DCMD_I2C_SEND,  i2c_send_t  + data, ...)
- *   devctl(fd, DCMD_I2C_RECV,  i2c_recv_t  + buffer, ...)
- * The register-address send is issued with stop=0 so the read transaction
- * that follows starts at that register (repeated start).
+ *   devctl(fd, DCMD_I2C_SEND,     i2c_send_t     + data, ...)
+ *   devctl(fd, DCMD_I2C_SENDRECV, i2c_sendrecv_t + buffer, ...)
+ * Register reads execute atomically as a single combined repeated-start
+ * SENDRECV transaction with I2C_ADDRFMT_7BIT addressing.
  *
  * NOTE: header names/fields follow <hw/i2c.h> in SDP 8.0; if your BSP's
  * I2C resource manager differs (device name, address encoding), this is
@@ -115,30 +116,30 @@ static int i2c_open_bus(const char *path, uint8_t addr)
 static int wr_reg(int fd, uint8_t addr, uint8_t reg, uint8_t val)
 {
     struct { i2c_send_t h; uint8_t b[2]; } m;
+    memset(&m, 0, sizeof m);
     m.h.slave.addr = addr;
+    m.h.slave.fmt = I2C_ADDRFMT_7BIT;
     m.h.len = 2;
     m.h.stop = 1;
     m.b[0] = reg;
     m.b[1] = val;
-    return devctl(fd, DCMD_I2C_SEND, &m, sizeof m, NULL) == EOK ? 0 : -1;
+    return devctl(fd, DCMD_I2C_SEND, &m, sizeof m.h + 2, NULL) == EOK ? 0 : -1;
 }
 
 static int rd_regs(int fd, uint8_t addr, uint8_t reg, uint8_t *buf, int n)
 {
-    struct { i2c_send_t h; uint8_t b; } sh;
-    struct { i2c_recv_t h; uint8_t buf[32]; } r;
-    if (n > 32) return -1;
-    sh.h.slave.addr = addr;
-    sh.h.len = 1;
-    sh.h.stop = 0;                     /* repeated start */
-    sh.b = reg;
-    if (devctl(fd, DCMD_I2C_SEND, &sh, sizeof sh, NULL) != EOK) return -1;
-    memset(&r, 0, sizeof r);
-    r.h.slave.addr = addr;
-    r.h.len = (uint32_t)n;
-    r.h.stop = 1;
-    if (devctl(fd, DCMD_I2C_RECV, &r, sizeof r.h + (size_t)n, NULL) != EOK) return -1;
-    memcpy(buf, r.buf, (size_t)n);
+    if (n <= 0 || n > 32) return -1;
+    struct { i2c_sendrecv_t h; uint8_t buf[32]; } sr;
+    memset(&sr, 0, sizeof sr);
+    sr.h.slave.addr = addr;
+    sr.h.slave.fmt = I2C_ADDRFMT_7BIT;
+    sr.h.send_len = 1;
+    sr.h.recv_len = (uint32_t)n;
+    sr.h.stop = 1;
+    sr.buf[0] = reg;
+    size_t pay = (size_t)n;
+    if (devctl(fd, DCMD_I2C_SENDRECV, &sr, sizeof sr.h + pay, NULL) != EOK) return -1;
+    memcpy(buf, sr.buf, pay);
     return 0;
 }
 
@@ -170,10 +171,10 @@ static int rd_regs(int fd, uint8_t addr, uint8_t reg, uint8_t *buf, int n)
 
 #define MAX_FS            262143.0  /* 18-bit full scale */
 
-/* register values: no sample averaging, rollover on, ADC 4096 nA,
- * 200 Hz, 411 us pulse width (18 bit) */
+/* register values: no sample averaging, rollover on,
+ * ADC 4096 nA (01), 200 Hz (010), 411 us pulse width / 18-bit (11) = 0x2B */
 #define MAX_FIFOCONF_VAL  0x10
-#define MAX_SPO2CONF_VAL  0x4D
+#define MAX_SPO2CONF_VAL  0x2B
 #define MAX_LED_AMP       0x1F      /* ~6.2 mA per LED; raise if signal is weak */
 #define MAX_MODE_SPO2     0x03
 
@@ -199,7 +200,8 @@ static int max30102_init(int fd, uint8_t addr, uint8_t *part_id)
     if (wr_reg(fd, addr, MAX_REG_LEDP1, MAX_LED_AMP) != 0) return -1;
     if (wr_reg(fd, addr, MAX_REG_LEDP2, MAX_LED_AMP) != 0) return -1;
     if (wr_reg(fd, addr, MAX_REG_MODE, MAX_MODE_SPO2) != 0) return -1;
-    if (wr_reg(fd, addr, 0x04, 0) != 0 || wr_reg(fd, addr, 0x06, 0) != 0) return -1;
+    if (wr_reg(fd, addr, 0x04, 0) != 0 || wr_reg(fd, addr, 0x05, 0) != 0 ||
+        wr_reg(fd, addr, 0x06, 0) != 0) return -1;
 
     pg_sleep_until(pg_now_ns() + 300000000ull);   /* LED + optics warm-up */
     return 0;
@@ -223,6 +225,7 @@ static double clampd(double v, double lo, double hi)
 typedef struct {
     dcam_t ir, red;
     double r_smooth;      /* smoothed ratio-of-ratios              */
+    int    r_inited;
     uint64_t bad_since_ns;/* 0 = quality currently good            */
     uint64_t boot_ns;
     uint32_t fifo_ovf;
@@ -252,7 +255,8 @@ static void max_process(maxproc_t *P, uint32_t red, uint32_t ir)
                rms_ir > 20.0 && rms_ir / P->ir.dc < 0.20;
     if (good && P->red.dc > 1.0 && P->ir.dc > 1.0) {
         double r = (rms_rd / P->red.dc) / (rms_ir / P->ir.dc);
-        P->r_smooth += (r - P->r_smooth) * (1.0 - exp(-dt / 3.0));
+        if (!P->r_inited) { P->r_smooth = r; P->r_inited = 1; }
+        else P->r_smooth += (r - P->r_smooth) * (1.0 - exp(-dt / 3.0));
         P->bad_since_ns = 0;
     } else if (!P->bad_since_ns) {
         P->bad_since_ns = pg_now_ns();
@@ -274,7 +278,10 @@ static int max_drain(int fd, uint8_t addr, maxproc_t *P)
     uint8_t p3[3];
     if (rd_regs(fd, addr, MAX_FIFO_PTR, p3, 3) != 0) return -1;
     int avail = ((int)p3[0] - (int)p3[2]) & 0x1F;
-    if (p3[1]) P->fifo_ovf += p3[1];
+    if (p3[1]) {
+        P->fifo_ovf += p3[1];
+        if (avail == 0) avail = 32;     /* full FIFO: wr==rd with overflow */
+    }
     if (avail > 8) avail = 8;           /* bound per-tick work */
     for (int i = 0; i < avail; i++) {
         uint8_t d[6];
@@ -351,9 +358,15 @@ static void acquire(model_t *m, uint32_t scn, double dt, pg_sample_t *s)
     ecg += 0.012f * nrand();                             /* muscle noise    */
     pleth += 0.006f * nrand();
 
-    float d = m->spo2_target - m->spo2, step = (float)((scn == PG_SCN_DESAT ? 7.0 : 3.0) * dt);
-    if (m->spo2_target < 0) m->spo2 = -1.0f;
-    else m->spo2 += d > step ? step : (d < -step ? -step : d);
+    if (m->spo2_target < 0) {
+        m->spo2 = -1.0f;
+    } else if (m->spo2 < 0) {
+        m->spo2 = m->spo2_target;       /* resume cleanly from no-reading sentinel */
+    } else {
+        float d = m->spo2_target - m->spo2;
+        float step = (float)((scn == PG_SCN_DESAT ? 7.0 : 3.0) * dt);
+        m->spo2 += d > step ? step : (d < -step ? -step : d);
+    }
 
     s->ecg_mv = ecg;
     s->pleth = pleth;
@@ -371,7 +384,14 @@ int main(int argc, char **argv)
     for (int a = 1; a < argc; a++) {
         if (!strcmp(argv[a], "--sim")) force_sim = 1;
         else if (!strncmp(argv[a], "--i2c=", 6)) bus = argv[a] + 6;
-        else if (!strncmp(argv[a], "--addr=", 7)) addr = strtol(argv[a] + 7, NULL, 0);
+        else if (!strncmp(argv[a], "--addr=", 7)) {
+            char *end = NULL;
+            addr = strtol(argv[a] + 7, &end, 0);
+            if (!end || *end != '\0' || addr < 0x08 || addr > 0x77) {
+                fprintf(stderr, "[sensor] invalid I2C 7-bit address: %s\n", argv[a] + 7);
+                return 2;
+            }
+        }
         else { fprintf(stderr, "usage: pg_sensor [--sim] [--i2c=/dev/i2c-1] [--addr=0x57]\n"); return 2; }
     }
 #if defined(__linux__)
@@ -384,8 +404,11 @@ int main(int argc, char **argv)
     if (!bus) bus = "(none on this platform)";
 #endif
 
-    signal(SIGTERM, on_term);
-    signal(SIGINT, on_term);
+    struct sigaction sa;
+    memset(&sa, 0, sizeof sa);
+    sa.sa_handler = on_term;
+    sigaction(SIGTERM, &sa, NULL);
+    sigaction(SIGINT, &sa, NULL);
     signal(SIGPIPE, SIG_IGN);
 
     if (pg_set_prio(PG_PRIO_SENSOR) != 0)
@@ -393,6 +416,9 @@ int main(int argc, char **argv)
 
     pg_ctl_t *ctl = pg_shm_map(PG_SHM_CTL, sizeof(pg_ctl_t), 0, 1);
     if (!ctl) { perror("[sensor] map /pg_ctl"); return 1; }
+    pg_sys_t *sys = pg_shm_map(PG_SHM_SYS, sizeof(pg_sys_t), 0, 0);
+    pid_t sup_pid = (sys && sys->magic == PG_MAGIC && sys->supervisor_pid > 1)
+                    ? (pid_t)sys->supervisor_pid : getppid();
 
     /* Try real hardware first, fall back to the simulator. */
     int fd = -1, real = 0;
@@ -423,21 +449,23 @@ int main(int argc, char **argv)
 
     pg_cli_t *cli = NULL;
     uint64_t next = pg_now_ns();
-    uint32_t seq = 0;
+    uint32_t seq = 0, loop_ticks = 0;
     const double dt = 1.0 / PG_SAMPLE_HZ;
-    pid_t parent = getppid();
     uint32_t last_scn_real = 0xFFFFFFFFu;
+    uint64_t i2c_retry_ns = 0;
 
     fprintf(stderr, "[sensor] pid %d acquiring at %d Hz\n", getpid(), PG_SAMPLE_HZ);
 
     while (!g_stop) {
         next += PG_SAMPLE_NS;
         pg_sleep_until(next);
-        if ((seq & 255) == 0 && getppid() != parent) break;  /* supervisor gone */
+        uint64_t now_loop = pg_now_ns();
+        if (now_loop > next + 4 * PG_SAMPLE_NS) next = now_loop; /* avoid burst */
+        if ((++loop_ticks & 255) == 0 && getppid() != sup_pid) break;  /* supervisor gone */
 
         /* armed scenario (fault drill) */
         uint64_t at = atomic_load(&ctl->armed_at_ns);
-        if (at && pg_now_ns() >= at) {
+        if (at && now_loop >= at) {
             atomic_store(&ctl->scenario, atomic_load(&ctl->armed_scenario));
             atomic_store(&ctl->armed_at_ns, 0);
         }
@@ -454,13 +482,31 @@ int main(int argc, char **argv)
             }
             if (base == PG_SCN_DROPOUT)
                 continue;                    /* probe off: emit nothing */
+            if (fd < 0) {
+                /* Hardware faulted: stay silent (so core raises SENSOR SIGNAL
+                 * LOST) and periodically retry re-initializing the sensor. */
+                if (now_loop >= i2c_retry_ns) {
+                    i2c_retry_ns = now_loop + 1000000000ull;
+                    int nfd = i2c_open_bus(bus, (uint8_t)addr);
+                    if (nfd >= 0 && max30102_init(nfd, (uint8_t)addr, &part) == 0) {
+                        fd = nfd;
+                        memset(&P, 0, sizeof P);
+                        P.spo2 = -1.0f;
+                        fprintf(stderr, "[sensor] MAX3010x re-initialized on %s\n", bus);
+                    } else if (nfd >= 0) {
+                        close(nfd);
+                    }
+                }
+                continue;
+            }
             if (max_drain(fd, (uint8_t)addr, &P) != 0) {
-                fprintf(stderr, "[sensor] I2C bus error - falling back to SIMULATOR\n");
+                fprintf(stderr, "[sensor] I2C bus error - stopping output until sensor recovers\n");
                 close(fd);
                 fd = -1;
-                real = 0;
+                i2c_retry_ns = now_loop + 1000000000ull;
+                continue;
             }
-            if (!P.boot_ns) P.boot_ns = pg_now_ns();
+            if (!P.boot_ns) P.boot_ns = now_loop;
             s.ecg_mv = P.ecg_mv;
             s.pleth = P.pleth;
             s.spo2 = P.spo2;
@@ -487,5 +533,6 @@ int main(int argc, char **argv)
     }
     pg_cli_close(cli);
     if (fd >= 0) close(fd);
+    if (sys) pg_shm_unmap(sys, sizeof(pg_sys_t));
     return 0;
 }

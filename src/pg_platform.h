@@ -26,14 +26,17 @@ int  pg_set_prio(int prio);
 const char *pg_platform_name(void);
 int  pg_is_qnx(void);
 
-/* Shared memory. create=1: supervisor (O_CREAT|O_TRUNC + ftruncate). */
+/* Shared memory. create=1: supervisor (O_CREAT|O_EXCL + ftruncate, mode 0600). */
 void *pg_shm_map(const char *name, size_t size, int create, int writable);
+void  pg_shm_unmap(void *ptr, size_t size);
 void  pg_shm_unlink_all(void);
+/* Returns PID of an already-running supervisor for this instance, or 0 if none. */
+int   pg_shm_live_supervisor(void);
 
 /* ----------------------------------------------------------- core IPC */
 typedef struct pg_srv pg_srv_t;
 
-enum { PG_EV_ERROR = -1, PG_EV_TICK = 0, PG_EV_SAMPLE = 1, PG_EV_OTHER = 2 };
+enum { PG_EV_ERROR = -1, PG_EV_TICK = 0, PG_EV_SAMPLE = 1, PG_EV_OTHER = 2, PG_EV_INTR = 3 };
 
 /* Create the core server endpoint + periodic tick source (period_ns). */
 pg_srv_t *pg_srv_open(uint64_t period_ns);

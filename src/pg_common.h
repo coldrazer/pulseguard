@@ -15,6 +15,9 @@
  *   /pg_state  written only by pg_core     (display/supervisor map PROT_READ)
  *   /pg_sys    written only by supervisor  (process table, restart history)
  *   /pg_ctl    operator requests from the dashboard (scenario, kill, stress)
+ *
+ * Set PG_INSTANCE=<tag> in the environment to run an isolated instance with
+ * suffixed shared memory / socket names.
  */
 #ifndef PG_COMMON_H
 #define PG_COMMON_H
@@ -96,16 +99,16 @@ typedef struct {
     uint8_t  prio;
     uint8_t  raised;     /* 1 = raised, 0 = cleared                      */
     uint16_t _pad;
-    uint32_t latency_us; /* condition-onset -> annunciation               */
+    uint32_t latency_us; /* newest sample acquisition -> annunciation    */
 } pg_event_t;
 
 /* ---------------------------------------------------------- /pg_state */
 typedef struct {
     uint32_t magic;
-    uint32_t core_pid;
-    uint64_t core_start_ns;
-    uint64_t core_heartbeat_ns;    /* updated every tick: supervisor watchdog */
-    uint32_t core_boots;
+    _Atomic uint32_t core_pid;
+    _Atomic uint64_t core_start_ns;
+    _Atomic uint64_t core_heartbeat_ns;    /* updated every tick: watchdog */
+    _Atomic uint32_t core_boots;
 
     /* Vitals snapshot, protected by seqlock (odd = write in progress). */
     _Atomic uint32_t seq;
@@ -114,30 +117,31 @@ typedef struct {
     uint32_t active;               /* PG_ALM_* bitmask                    */
     uint8_t  top_prio;
     uint8_t  sensor_ok;
-    uint16_t _pad0;
+    uint8_t  quality;              /* 1 = usable signal, 0 = probe off    */
+    uint8_t  _pad0;
     uint32_t scenario;             /* as reported by sensor               */
     uint64_t last_sample_ns;
 
-    /* Timing evidence */
-    uint64_t ticks;
-    uint64_t deadline_misses;
-    uint32_t jit_max_us;
-    uint32_t jit_last_us;
-    uint32_t jit_hist[8];          /* <10,<25,<50,<100,<250,<500,<1000,>=1000 us */
-    uint32_t jit_ring[PG_JIT_RING];
-    uint32_t jit_idx;
-    uint32_t lat_last_us;          /* sample acquisition -> evaluated      */
-    uint32_t lat_max_us;
-    double   lat_sum_us;
-    uint64_t lat_n;
-    uint32_t loss_detect_us;       /* last sensor-loss detection latency   */
-    uint64_t samples_rx;
-    uint64_t samples_gap;          /* missing sensor seq numbers           */
+    /* Timing evidence (atomic counters for lock-free reads) */
+    _Atomic uint64_t ticks;
+    _Atomic uint64_t deadline_misses;
+    _Atomic uint32_t jit_max_us;
+    _Atomic uint32_t jit_last_us;
+    _Atomic uint32_t jit_hist[8];  /* <10,<25,<50,<100,<250,<500,<2k,>=2k us */
+    _Atomic uint32_t jit_ring[PG_JIT_RING];
+    _Atomic uint32_t jit_idx;
+    _Atomic uint32_t lat_last_us;          /* sample acquisition -> core   */
+    _Atomic uint32_t lat_max_us;
+    _Atomic uint64_t lat_sum_us;
+    _Atomic uint64_t lat_n;
+    _Atomic uint32_t loss_detect_us;       /* last sensor-loss latency     */
+    _Atomic uint64_t samples_rx;
+    _Atomic uint64_t samples_gap;          /* missing sensor seq numbers   */
 
     pg_event_t events[PG_EVENTS];
-    uint32_t event_count;          /* total ever; index = n % PG_EVENTS    */
+    _Atomic uint32_t event_count;          /* total ever; release/acquire  */
 
-    uint32_t trend_count;
+    _Atomic uint32_t trend_count;
     float    trend_hr[PG_TREND];
     float    trend_spo2[PG_TREND];
 
@@ -172,6 +176,8 @@ typedef struct {
     uint64_t boot_ns;
     char     platform[48];
     char     sched[48];
+    uint8_t  monitor_only;
+    uint8_t  _pad_sys[3];
     _Atomic uint32_t seq;
     pg_proc_t procs[PG_P_COUNT];
 } pg_sys_t;

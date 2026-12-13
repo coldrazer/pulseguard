@@ -3,359 +3,1545 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PulseGuard · Bed 4</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Archivo+Narrow:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<title>PulseGuard · Bed 4 Telemetry</title>
 <style>
 :root{
-  --ink:#071114; --panel:#0d1b20; --panel2:#11242a; --rule:#1d353c; --mute:#6f8c93; --text:#d9e6e8;
-  --hr:#4ee38a; --spo2:#41d3f0; --high:#ff4a3d; --med:#ffc23d; --low:#7fb6ff; --ok:#4ee38a;
-  --num:"Archivo Narrow","Roboto Condensed","Arial Narrow",sans-serif;
-  --sans:"IBM Plex Sans",system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+  --bg:#09111c;
+  --sidebar:#0d1624;
+  --surface:#101c2d;
+  --surface2:#152438;
+  --well:#08101a;
+  --border:#1e3148;
+  --border-hi:#2c4666;
+  --text:#e6eff8;
+  --text-dim:#9db1c7;
+  --mute:#697f98;
+
+  --green:#26d068;
+  --green-bar:#22c55e;
+  --cyan:#22d3ee;
+  --cyan-bar:#2dd4ef;
+  --red:#ef4444;
+  --red-bar:#e54646;
+  --yellow:#eab308;
+  --yellow-bar:#eab308;
+  --orange:#f97316;
+  --orange-bar:#f97316;
+  --blue:#60a5fa;
+
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,system-ui,sans-serif;
+  --num:"Avenir Next Condensed","DIN Condensed","Roboto Condensed","Arial Narrow",var(--sans);
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
 }
-*{box-sizing:border-box;margin:0}
-html,body{background:var(--ink);color:var(--text);font:14px/1.4 var(--sans)}
-button{font:inherit;color:inherit}
-button:focus-visible{outline:2px solid var(--spo2);outline-offset:2px}
-.wrap{max-width:1440px;margin:0 auto;padding:14px 18px 28px}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--bg);color:var(--text);font:13.5px/1.4 var(--sans);-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
+button:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+button:disabled{opacity:.42;cursor:not-allowed}
 
-/* header */
-header{display:flex;align-items:center;gap:18px;padding:4px 2px 12px;border-bottom:1px solid var(--rule)}
-.brand{font:700 22px var(--num);letter-spacing:.02em;display:flex;align-items:center;gap:9px}
-.brand svg{width:22px;height:22px}
-.pt{color:var(--mute);font-size:13px}
-.pt b{color:var(--text);font-weight:500}
+/* App Shell (exact 100vh lock on desktop so twin hero panels + activity bar fit cleanly above the fold) */
+.app{display:grid;grid-template-rows:56px 1fr;height:100vh;overflow:hidden}
+
+/* Top Bar */
+.topbar{
+  background:#0c1523;border-bottom:1px solid var(--border);
+  display:flex;align-items:center;gap:16px;padding:0 18px;position:sticky;top:0;z-index:20;
+}
+.brand-box{display:flex;align-items:center;gap:10px;min-width:196px;padding-right:14px;border-right:1px solid var(--border)}
+.brand-icon{width:32px;height:32px;display:grid;place-items:center;border-radius:8px;background:rgba(34,211,238,.10);border:1px solid rgba(34,211,238,.25)}
+.brand-icon svg{width:21px;height:21px}
+.brand-title{font-weight:700;font-size:16.5px;letter-spacing:.01em;line-height:1.12}
+.brand-sub{
+  display:inline-block;margin-top:2px;font:600 9.5px var(--mono);letter-spacing:.06em;text-transform:uppercase;
+  padding:1.5px 7px;border-radius:4px;background:rgba(34,211,238,.14);color:var(--cyan);border:1px solid rgba(34,211,238,.3);
+}
+.brand-sub.shim{background:rgba(234,179,8,.14);color:var(--yellow);border-color:rgba(234,179,8,.35)}
+
+.ward-info{display:flex;flex-direction:column;gap:2px;min-width:0}
+.ward-title{font-weight:600;font-size:15.5px;letter-spacing:.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.live-pill{
+  display:inline-flex;align-items:center;gap:6px;width:fit-content;
+  font:600 10px var(--mono);letter-spacing:.05em;
+  padding:2px 8px;border-radius:999px;background:rgba(34,197,94,.14);color:#4ade80;border:1px solid rgba(34,197,94,.3);
+}
+.live-pill .dot{width:6px;height:6px;border-radius:50%;background:#4ade80;box-shadow:0 0 6px #4ade80}
+.live-pill.warn{background:rgba(234,179,8,.16);color:var(--yellow);border-color:rgba(234,179,8,.4)}
+.live-pill.warn .dot{background:var(--yellow);box-shadow:0 0 6px var(--yellow)}
+.live-pill.crit{background:rgba(239,68,68,.2);color:#fca5a5;border-color:rgba(239,68,68,.55);animation:pulse-pill .7s ease-in-out infinite}
+.live-pill.crit .dot{background:var(--red);box-shadow:0 0 8px var(--red)}
+@keyframes pulse-pill{50%{background:rgba(239,68,68,.38)}}
+
 .sp{flex:1}
-.badge{font:500 11px var(--mono);text-transform:uppercase;letter-spacing:.06em;padding:4px 8px;border:1px solid var(--rule);border-radius:4px;color:var(--mute)}
-.badge.rt{color:var(--hr);border-color:#1f5a3a}
-.badge.shim{color:var(--med);border-color:#5b4a1d}
-#clock{font:500 20px var(--num);letter-spacing:.04em}
+.top-right{display:flex;align-items:center;gap:14px}
+.sched-meta{text-align:right;line-height:1.25}
+.sched-meta .primary{font-size:12.5px;font-weight:600;color:var(--text)}
+.sched-meta .secondary{font:500 11px var(--mono);color:var(--mute)}
+.bell-btn{
+  position:relative;width:36px;height:36px;border-radius:50%;
+  background:var(--surface2);border:1px solid var(--border);
+  display:grid;place-items:center;color:var(--text-dim);transition:border-color .15s,color .15s;
+}
+.bell-btn:hover{border-color:var(--cyan);color:var(--text)}
+.bell-btn svg{width:17px;height:17px}
+.bell-cnt{
+  position:absolute;top:-3px;right:-3px;min-width:17px;height:17px;padding:0 4px;border-radius:999px;
+  font:700 10px/17px var(--mono);text-align:center;background:#2563eb;color:#fff;
+}
+.bell-cnt.hot{background:var(--red);animation:pulse-pill .6s infinite}
+.audio-chip{
+  display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:7px;
+  background:var(--surface2);border:1px solid var(--border);font:600 11px var(--mono);color:var(--text-dim);
+}
+.audio-chip.on{border-color:rgba(34,197,94,.45);color:#4ade80;background:rgba(34,197,94,.1)}
+.audio-chip.muted{border-color:rgba(234,179,8,.45);color:var(--yellow);background:rgba(234,179,8,.1)}
 
-/* alarm bar */
-#alarmbar{margin:12px 0;border-radius:6px;padding:10px 14px;display:flex;align-items:center;gap:14px;min-height:50px;background:var(--panel);border:1px solid var(--rule);transition:background .2s}
-#alarmbar .lbl{font:700 22px var(--num);letter-spacing:.05em;text-transform:uppercase}
-#alarmbar .sub{color:var(--mute);font-size:12px}
-#alarmbar.p3{background:var(--high);border-color:var(--high);color:#1a0402;animation:flash 0.5s steps(1) infinite}
-#alarmbar.p2{background:var(--med);border-color:var(--med);color:#241a02}
-#alarmbar.p1{background:#14304a;border-color:var(--low);color:var(--low)}
-#alarmbar.p3 .sub,#alarmbar.p2 .sub{color:inherit;opacity:.75}
-@keyframes flash{50%{background:#7a1610;color:#ffd9d5}}
+/* Main Body with Left Sidebar */
+.body-grid{display:grid;grid-template-columns:212px 1fr;min-height:0;overflow:hidden}
+
+/* Sidebar */
+.sidebar{
+  background:var(--sidebar);border-right:1px solid var(--border);
+  padding:14px 12px;display:flex;flex-direction:column;gap:14px;
+}
+.nav-head{font:600 10.5px var(--mono);letter-spacing:.09em;color:var(--mute);text-transform:uppercase;padding:0 8px;display:flex;justify-content:space-between;align-items:center}
+.nav-list{display:flex;flex-direction:column;gap:4px}
+.nav-btn{
+  display:flex;align-items:center;gap:10px;width:100%;padding:9px 11px;border-radius:7px;
+  font-size:13.5px;font-weight:500;color:var(--text-dim);text-align:left;transition:background .15s,color .15s;
+}
+.nav-btn svg{width:16px;height:16px;flex-shrink:0;opacity:.8}
+.nav-btn:hover{background:rgba(255,255,255,.04);color:var(--text)}
+.nav-btn.active{background:rgba(34,211,238,.12);color:var(--cyan);border:1px solid rgba(34,211,238,.28);font-weight:600}
+.nav-btn .pill{margin-left:auto;font:600 10px var(--mono);padding:1px 6px;border-radius:999px;background:var(--surface2);color:var(--mute)}
+.nav-btn .pill.alert{background:rgba(239,68,68,.25);color:#fca5a5}
+
+.sidebar-divider{height:1px;background:var(--border);margin:2px 4px}
+.proc-cards{display:flex;flex-direction:column;gap:9px}
+.pcard{
+  padding:11px 12px;border-radius:8px;background:var(--surface);border:1px solid var(--border);
+  display:flex;flex-direction:column;gap:4px;text-align:left;transition:border-color .15s,background .15s;
+}
+.pcard.core{border-color:rgba(34,211,238,.55);background:linear-gradient(135deg,rgba(34,211,238,.11),var(--surface))}
+.pcard.down{border-color:rgba(239,68,68,.65);background:linear-gradient(135deg,rgba(239,68,68,.16),var(--surface))}
+.pcard.stress-on{border-color:rgba(234,179,8,.55);background:linear-gradient(135deg,rgba(234,179,8,.12),var(--surface))}
+.pcard-top{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.pcard-name{font-weight:600;font-size:13.5px;color:var(--text)}
+.pcard-prio{font:600 10px var(--mono);color:var(--mute)}
+.pcard-meta{display:flex;align-items:center;gap:6px;font:11.5px var(--mono);color:var(--text-dim)}
+.pcard-dot{width:7px;height:7px;border-radius:50%;background:var(--green);flex-shrink:0}
+.pcard-dot.off{background:var(--red)}
+.pcard-dot.idle{background:var(--mute)}
+
+/* Workspace */
+.workspace{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden}
+
+/* Sub-header Patient & Action Strip (single-row on desktop, matching reference) */
+.subbar{
+  display:flex;align-items:center;gap:10px;flex-wrap:nowrap;
+  padding:8px 16px;background:#0d1726;border-bottom:1px solid var(--border);min-height:44px;
+}
+.pt-name{font-weight:700;font-size:14px;letter-spacing:.03em;text-transform:uppercase;white-space:nowrap}
+.pt-meta{display:flex;align-items:center;gap:9px;font-size:12px;color:var(--text-dim);overflow:hidden;min-width:0}
+.pt-meta span{position:relative;padding-left:9px;white-space:nowrap}
+.pt-meta span::before{content:"";position:absolute;left:0;top:2px;bottom:2px;width:1px;background:var(--border-hi)}
+.pt-meta b{color:var(--text);font-weight:600}
+
+.actions{margin-left:auto;display:flex;align-items:center;gap:7px;flex-shrink:0}
+.act-btn{
+  display:inline-flex;align-items:center;gap:5px;padding:6px 10px;border-radius:6px;
+  background:var(--surface2);border:1px solid var(--border-hi);white-space:nowrap;
+  font:600 11px var(--mono);letter-spacing:.03em;text-transform:uppercase;color:var(--text);
+  transition:background .15s,border-color .15s;
+}
+.act-btn:hover:not(:disabled){background:#1b2f48;border-color:var(--cyan)}
+.act-btn svg{width:13px;height:13px}
+.act-btn.danger{border-color:rgba(239,68,68,.55);background:rgba(239,68,68,.13);color:#fecaca}
+.act-btn.danger:hover:not(:disabled){background:rgba(239,68,68,.24);border-color:var(--red)}
+.act-btn.active-warn{border-color:var(--yellow);background:rgba(234,179,8,.18);color:#fde047}
+
+/* Active Alarm Banner (appears prominently when alarms are active) */
+#alarmbar{
+  display:none;align-items:center;gap:14px;padding:9px 18px;border-bottom:1px solid var(--border);
+}
+#alarmbar.show{display:flex}
+#alarmbar.p3{background:var(--red);color:#1d0505;animation:alarm-flash .6s steps(1) infinite}
+#alarmbar.p2{background:var(--yellow);color:#231802}
+#alarmbar.p1{background:#173254;color:#bfdbfe;border-bottom-color:rgba(96,165,250,.4)}
+@keyframes alarm-flash{50%{background:#8b1717;color:#fee2e2}}
 @media (prefers-reduced-motion:reduce){#alarmbar.p3{animation:none}}
-#alarmbar .silence{margin-left:auto;background:transparent;border:1px solid currentColor;border-radius:4px;padding:6px 12px;cursor:pointer;font-weight:600}
+#alarmbar .albl{font:800 15px var(--mono);letter-spacing:.06em;text-transform:uppercase}
+#alarmbar .asub{font-size:12px;opacity:.85;margin-left:4px}
+#alarmbar .asil{
+  margin-left:auto;padding:5px 11px;border-radius:5px;border:1px solid currentColor;
+  font:700 11px var(--mono);text-transform:uppercase;letter-spacing:.04em;
+}
 
-/* main grid */
-.monitor{display:grid;grid-template-columns:1fr 300px;gap:12px}
-.strips{background:#030a0c;border:1px solid var(--rule);border-radius:6px;padding:8px 0;position:relative}
-.strip{position:relative;height:170px}
-.strip+.strip{border-top:1px dashed #12262b}
-.strip canvas{width:100%;height:100%;display:block}
-.strip .tag{position:absolute;left:12px;top:6px;font:600 12px var(--mono);letter-spacing:.05em}
-.strip .scale{position:absolute;right:12px;top:6px;font:11px var(--mono);color:var(--mute)}
-.vitals{display:grid;grid-template-rows:1fr 1fr;gap:12px}
-.vital{background:var(--panel);border:1px solid var(--rule);border-radius:6px;padding:10px 14px 40px;position:relative;overflow:hidden}
-.vital .h{display:flex;justify-content:space-between;font:600 12px var(--mono);letter-spacing:.06em}
-.vital .lim{color:var(--mute);font-weight:400;text-align:right;line-height:1.25}
-.vital .v{font:700 108px/0.95 var(--num);letter-spacing:-.02em;margin-top:6px;font-variant-numeric:tabular-nums}
-.vital .u{font:500 14px var(--mono);color:var(--mute)}
-.vital.hr{color:var(--hr)} .vital.sp{color:var(--spo2)}
-.vital.alarm{box-shadow:inset 0 0 0 2px var(--high)}
-.vital.alarm .v{color:var(--high)}
-.vital .spark{position:absolute;left:0;right:0;bottom:0;height:30px;width:100%;opacity:.55;border-top:1px solid #15292f}
+/* Content Views */
+.content{flex:1;padding:10px 14px;display:flex;flex-direction:column;gap:10px;min-width:0;min-height:0;overflow:auto}
+.view{display:none;flex:1;min-height:0}
+.view.active{display:flex;flex-direction:column}
 
-/* isolation lanes - signature */
-.lanes{margin-top:12px;background:var(--panel);border:1px solid var(--rule);border-radius:6px;padding:12px 14px}
-.sec-h{display:flex;align-items:baseline;gap:12px;margin-bottom:10px}
-.sec-h h2{font:600 13px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--text)}
-.sec-h p{color:var(--mute);font-size:12px}
-.lane{display:grid;grid-template-columns:150px 1fr 150px;gap:12px;align-items:center;height:34px}
-.lane .nm{font:500 13px var(--mono)}
-.lane .nm small{display:block;color:var(--mute);font-size:11px}
-.lane .bar{position:relative;height:18px;background:#0a161a;border-radius:3px;overflow:hidden}
+/* Main Dashboard Grid: Twin Equal-Height Hero Panels matching mock (~64% | ~36%) */
+.dash-grid{
+  display:grid;grid-template-columns:minmax(0,1.76fr) minmax(375px,435px);
+  gap:12px;align-items:stretch;flex:1;min-height:0;
+}
+.hero-panel{
+  background:var(--surface);border:1px solid var(--border);border-radius:11px;
+  padding:12px 15px;display:flex;flex-direction:column;min-width:0;min-height:0;
+}
+.col-main{gap:7px}
+.col-right{gap:9px}
+
+/* Panel Card (used in secondary views) */
+.panel{background:var(--surface);border:1px solid var(--border);border-radius:11px;padding:14px 16px;min-width:0}
+.panel-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:4px;flex-wrap:wrap}
+.panel-title{font-weight:700;font-size:13.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--text)}
+.panel-sub{font:11px var(--mono);color:var(--mute)}
+.trend-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:2px;margin-bottom:2px;flex-wrap:wrap}
+.trend-title{font-weight:700;font-size:13px;color:var(--text);letter-spacing:.01em}
+
+/* Waveform Strips (flex-proportional + absolute canvases so intrinsic canvas height never inflates layout) */
+.wave-stack{display:flex;flex-direction:column;gap:7px;flex:3.3;min-height:0}
+.wstrip{
+  position:relative;flex:1;min-height:58px;background:var(--well);
+  border:1px solid #18293f;border-radius:7px;overflow:hidden;
+}
+.wstrip.tall{flex:1.18;min-height:76px}
+.wstrip.compact{flex:0.82;min-height:56px}
+.wstrip canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.wlabel{
+  position:absolute;left:10px;top:7px;z-index:2;pointer-events:none;
+  display:inline-flex;align-items:center;gap:6px;font:600 12px var(--mono);
+  background:rgba(8,16,26,.76);padding:2px 7px;border-radius:4px;
+}
+.wlabel .wdot{width:7px;height:7px;border-radius:50%}
+.wbadge{
+  position:absolute;right:10px;top:7px;z-index:2;pointer-events:none;
+  font:700 12px var(--mono);padding:2px 9px;border-radius:5px;
+  background:rgba(16,28,45,.88);border:1px solid var(--border);
+}
+.wbadge.hr{color:var(--green);border-color:rgba(38,208,104,.35)}
+.wbadge.sp{color:var(--cyan);border-color:rgba(34,211,238,.35)}
+.wbadge.jit{color:var(--yellow);border-color:rgba(234,179,8,.35)}
+
+/* Compact Fault Lanes inside Left Hero Panel */
+.lanes-well{
+  background:var(--well);border:1px solid #18293f;border-radius:7px;padding:8px 11px 7px;
+}
+.lanes-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;gap:8px}
+.lanes-top .wdot{width:7px;height:7px;border-radius:50%;background:var(--red);display:inline-block;margin-right:6px}
+.lanes-top .lt{font:600 11.5px var(--mono);color:#fca5a5;white-space:nowrap}
+.lanes-top .lr{font:10.5px var(--mono);color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lane{display:grid;grid-template-columns:112px 1fr 108px;gap:8px;align-items:center;height:23px}
+.lane .nm{font:600 11.5px var(--mono);color:var(--text-dim);white-space:nowrap}
+.lane .bar{position:relative;height:13px;background:#0e1b2b;border-radius:3px;overflow:hidden;border:1px solid #17283e}
 .lane .bar i{position:absolute;top:0;bottom:0;border-radius:2px}
-.lane .bar i.up{background:#1f5a3a}
-.lane .bar i.up.core{background:#2c7b52}
-.lane .bar i.down{background:repeating-linear-gradient(135deg,#5e1813 0 4px,#2a0c09 4px 8px)}
-.lane .bar b{position:absolute;top:0;bottom:0;width:3px;margin-left:-1px;background:var(--med)}
-.lane .st{font:12px var(--mono);color:var(--mute);text-align:right}
-.lane .st .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:var(--ok)}
-.lane .st .dot.off{background:var(--high)}
-.axis{display:grid;grid-template-columns:150px 1fr 150px;gap:12px;font:11px var(--mono);color:var(--mute);margin-top:2px}
-.axis div{display:flex;justify-content:space-between}
+.lane .bar i.up{background:#1b5e43}
+.lane .bar i.up.core{background:#22985c}
+.lane .bar i.down{background:repeating-linear-gradient(135deg,#991b1b 0 4px,#450a0a 4px 8px)}
+.lane .bar b{position:absolute;top:0;bottom:0;width:2.5px;margin-left:-1px;background:var(--yellow);z-index:2}
+.lane .st{font:11px var(--mono);color:var(--mute);text-align:right;white-space:nowrap}
+.lane .st .dot{display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:4px;background:var(--green)}
+.lane .st .dot.off{background:var(--red)}
+.lane-axis{display:grid;grid-template-columns:112px 1fr 108px;gap:8px;font:10.5px var(--mono);color:var(--mute);margin-top:4px}
+.lane-axis div{display:flex;justify-content:space-between}
 
-/* bottom row */
-.row{display:grid;grid-template-columns:1.15fr 1fr 0.95fr;gap:12px;margin-top:12px}
-.card{background:var(--panel);border:1px solid var(--rule);border-radius:6px;padding:12px 14px;min-width:0}
-.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
-.kpi{background:var(--panel2);border-radius:4px;padding:8px 10px}
-.kpi .k{font:11px var(--mono);color:var(--mute);text-transform:uppercase;letter-spacing:.05em}
-.kpi .n{font:700 26px var(--num);font-variant-numeric:tabular-nums}
-.kpi .n small{font:500 12px var(--mono);color:var(--mute);margin-left:3px}
-.kpi.good .n{color:var(--hr)} .kpi.bad .n{color:var(--high)}
-#hist{width:100%;height:120px;display:block}
-.note{font-size:12px;color:var(--mute);margin-top:6px}
-.events{list-style:none;padding:0;max-height:262px;overflow:auto;font:12.5px var(--mono)}
-.events li{display:grid;grid-template-columns:74px 14px 1fr auto;gap:8px;padding:5px 2px;border-bottom:1px solid #15292f;align-items:center}
-.events li .t{color:var(--mute)}
-.events li .pi{width:10px;height:10px;border-radius:2px}
-.events li.clr{color:var(--mute)}
-.events li .lat{color:var(--mute);font-size:11px}
-.events li.blackout{background:rgba(255,194,61,.08)}
-.empty{color:var(--mute);font-size:13px;padding:14px 0}
+/* Trend Timeline inside Left Hero Panel */
+.trend-legend{display:flex;align-items:center;gap:14px;font:600 12px var(--mono)}
+.trend-legend span{display:inline-flex;align-items:center;gap:5px}
+.trend-legend i{width:8px;height:8px;border-radius:50%;display:inline-block}
+.trend-wrap{position:relative;flex:1.25;min-height:112px;background:var(--well);border:1px solid #18293f;border-radius:7px;overflow:hidden}
+.trend-wrap canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 
-.console h3{font:600 11px var(--mono);color:var(--mute);text-transform:uppercase;letter-spacing:.07em;margin:10px 0 6px}
-.console h3:first-of-type{margin-top:0}
-.seg{display:flex;flex-wrap:wrap;gap:6px}
-.seg button{background:var(--panel2);border:1px solid var(--rule);border-radius:4px;padding:6px 10px;cursor:pointer;font-size:13px}
-.seg button[aria-pressed=true]{border-color:var(--spo2);color:var(--spo2)}
-.drill{display:grid;gap:6px}
-.drill button{display:flex;justify-content:space-between;align-items:center;text-align:left;background:var(--panel2);border:1px solid var(--rule);border-radius:4px;padding:8px 10px;cursor:pointer}
-.drill button:hover{border-color:var(--high)}
-.drill button span{color:var(--mute);font-size:12px}
-.drill button.primary{border-color:#6b2019;background:#2a100d}
-.toggle{display:flex;align-items:center;justify-content:space-between;background:var(--panel2);border:1px solid var(--rule);border-radius:4px;padding:8px 10px;cursor:pointer;width:100%}
-.toggle[aria-pressed=true]{border-color:var(--med);color:var(--med)}
+/* Right Hero Panel: Color-Capped Clinical Vital Cards */
+.sec-label{font-weight:700;font-size:13.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--text);margin-bottom:0}
+.vcard{background:#0c1726;border:1px solid var(--border);border-radius:9px;overflow:hidden;min-width:0;display:flex;flex-direction:column;min-height:0}
+.vcard.hero-vital{flex:1.1}
+.vcard.hero-ctl{flex:0 0 auto}
+.vcard.alarm-ring{box-shadow:0 0 0 2px var(--red), 0 0 22px rgba(239,68,68,.28)}
+.vcard-hdr{
+  display:flex;align-items:center;gap:7px;padding:7px 13px;white-space:nowrap;flex-shrink:0;
+  font:700 12px var(--sans);letter-spacing:.04em;text-transform:uppercase;color:#07131e;
+}
+.vcard-hdr svg{width:15px;height:15px;flex-shrink:0}
+.vcard-hdr.green{background:var(--green-bar)}
+.vcard-hdr.cyan{background:var(--cyan-bar)}
+.vcard-hdr.red{background:var(--red-bar);color:#fff}
+.vcard-hdr.yellow{background:var(--yellow-bar);color:#171203}
+.vcard-hdr.orange{background:var(--orange-bar);color:#1c0b02}
+.vcard-hdr .hdr-right{margin-left:auto;font:700 11px var(--mono);opacity:.88}
 
-/* blackout overlay + recap */
-#down{position:fixed;inset:0;background:rgba(3,8,10,.9);display:none;align-items:center;justify-content:center;z-index:10}
+.vcard-body{padding:10px 14px 10px;display:flex;flex-direction:column;justify-content:space-between;flex:1;min-height:0}
+.vsplit{display:grid;grid-template-columns:1fr 142px;gap:10px;align-items:center}
+.vnum-row{display:flex;align-items:baseline;gap:6px}
+.vnum{font:700 58px/.9 var(--sans);letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.vnum.green{color:var(--green)}
+.vnum.cyan{color:var(--cyan)}
+.vnum.yellow{color:var(--yellow);font-size:40px;line-height:.95}
+.vnum.orange{color:var(--orange);font-size:40px;line-height:.95}
+.vnum.alarm-val{color:var(--red)!important}
+.vunit{font:600 17px var(--sans);color:var(--text-dim)}
+.vmeta{font-size:12px;color:var(--mute);margin-top:3px}
+.vmeta b{color:var(--text-dim);font-weight:600}
+.vspark{width:142px;height:44px;display:block;border-radius:4px}
+.vfoot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:4px}
+.rhythm-pill{
+  font:700 10.5px var(--mono);letter-spacing:.05em;text-transform:uppercase;
+  padding:2.5px 9px;border-radius:4px;background:rgba(38,208,104,.14);color:var(--green);border:1px solid rgba(38,208,104,.35);
+}
+.rhythm-pill.cyan{background:rgba(34,211,238,.12);color:var(--cyan);border-color:rgba(34,211,238,.35)}
+.rhythm-pill.warn{background:rgba(234,179,8,.16);color:var(--yellow);border-color:rgba(234,179,8,.4)}
+.rhythm-pill.crit{background:rgba(239,68,68,.2);color:#fca5a5;border-color:rgba(239,68,68,.5)}
+.vstat{font:600 12px var(--mono);color:var(--text-dim)}
+
+/* Two-up Mini Vitals (Yellow Jitter + Orange IPC) */
+.vpair{display:grid;grid-template-columns:1fr 1fr;gap:10px;flex:0.9;min-height:0}
+.vpair .vcard{min-height:0}
+.vpair .vcard-body{padding:9px 13px 10px}
+.vpair .vunit{font-size:15px}
+.vpair .vmeta{font-size:11.5px;margin-top:2px}
+
+/* Compact Operator Console inside Red-Capped Hero Card (matches mock NIBP height) */
+.ctl-sec-lbl{font:600 10px var(--mono);letter-spacing:.07em;text-transform:uppercase;color:var(--mute);margin:0 0 5px}
+.ctl-sec-lbl.mt{margin-top:8px}
+.scn-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}
+.scn-btn{
+  padding:5px 2px;border-radius:5px;background:var(--surface2);border:1px solid var(--border);
+  font-size:11px;font-weight:600;color:var(--text-dim);text-align:center;transition:all .15s;white-space:nowrap;
+}
+.scn-btn:hover:not(:disabled){border-color:var(--border-hi);color:var(--text)}
+.scn-btn[aria-pressed="true"]{background:rgba(34,211,238,.15);border-color:var(--cyan);color:var(--cyan)}
+.drill-grid{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.drill-btn{
+  padding:6px 8px;border-radius:5px;background:var(--surface2);border:1px solid var(--border);
+  text-align:left;transition:all .15s;display:flex;align-items:center;justify-content:space-between;gap:4px;
+}
+.drill-btn strong{font-size:11.5px;color:var(--text);font-weight:600;white-space:nowrap}
+.drill-btn span{font:10px var(--mono);color:var(--mute);white-space:nowrap}
+.drill-btn:hover:not(:disabled){border-color:var(--red);background:rgba(239,68,68,.12)}
+.drill-btn.primary{background:rgba(239,68,68,.15);border-color:rgba(239,68,68,.55)}
+.drill-btn.primary strong{color:#fecaca}
+
+/* Secondary Views (Isolation, Timing, Logs, Audio/Settings) */
+.two-col{display:grid;grid-template-columns:1.25fr 1fr;gap:14px}
+.hist-canvas{width:100%;height:175px;display:block;background:var(--well);border:1px solid #18293f;border-radius:7px}
+.kpi-strip{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:12px}
+.kpi-box{background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:10px 12px}
+.kpi-box .k{font:600 10.5px var(--mono);color:var(--mute);letter-spacing:.05em}
+.kpi-box .n{font:700 28px var(--num);margin-top:2px;font-variant-numeric:tabular-nums}
+.kpi-box.good .n{color:var(--green)}
+.kpi-box.bad .n{color:var(--red)}
+
+.tbl{width:100%;border-collapse:collapse;font:12px var(--mono)}
+.tbl th{text-align:left;padding:8px 10px;color:var(--mute);border-bottom:1px solid var(--border);font-weight:600;text-transform:uppercase;font-size:10.5px;letter-spacing:.06em}
+.tbl td{padding:8px 10px;border-bottom:1px solid #152437;color:var(--text-dim)}
+.tbl tr.blackout td{background:rgba(234,179,8,.08)}
+.tbl tr.clr td{opacity:.65}
+.pbadge{display:inline-block;padding:2px 6px;border-radius:4px;font:700 10px var(--mono);text-transform:uppercase}
+.pbadge.p3{background:rgba(239,68,68,.2);color:#fca5a5;border:1px solid rgba(239,68,68,.45)}
+.pbadge.p2{background:rgba(234,179,8,.18);color:#fde047;border:1px solid rgba(234,179,8,.4)}
+.pbadge.p1{background:rgba(96,165,250,.18);color:#93c5fd;border:1px solid rgba(96,165,250,.4)}
+
+.filter-row{display:flex;gap:6px}
+.fbtn{padding:4px 10px;border-radius:5px;background:var(--surface2);border:1px solid var(--border);font:600 11px var(--mono);color:var(--text-dim)}
+.fbtn.active{border-color:var(--cyan);color:var(--cyan);background:rgba(34,211,238,.12)}
+
+.audio-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.range-row{display:flex;align-items:center;gap:12px;margin:10px 0}
+.range-row input[type=range]{flex:1;accent-color:var(--cyan)}
+.tone-btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+
+/* Bottom Recent Activity Ticker */
+.activity-bar{
+  background:#0c1523;border-top:1px solid var(--border);
+  padding:8px 18px;display:flex;align-items:center;gap:12px;min-height:38px;
+  font-size:12px;overflow:hidden;
+}
+.activity-lbl{font:700 10.5px var(--mono);letter-spacing:.08em;color:var(--mute);text-transform:uppercase;white-space:nowrap}
+.activity-items{display:flex;align-items:center;gap:16px;overflow:hidden;white-space:nowrap;flex:1;min-width:0;font:12px var(--mono);color:var(--text-dim)}
+.act-item{display:inline-flex;align-items:center;gap:6px}
+.act-item .adot{width:6px;height:6px;border-radius:50%;flex-shrink:0}
+.act-item.blackout{color:#fde047}
+.act-link{font:600 11px var(--mono);color:var(--cyan);white-space:nowrap}
+.act-link:hover{text-decoration:underline}
+
+/* Blackout Overlay & Reconnect Recap */
+#down{position:fixed;inset:0;background:rgba(5,10,18,.92);display:none;align-items:center;justify-content:center;z-index:40;backdrop-filter:blur(4px)}
 #down.show{display:flex}
-#down .box{max-width:560px;text-align:center;padding:30px}
-#down .big{font:700 34px var(--num);color:var(--med);letter-spacing:.02em}
-#down p{color:var(--mute);margin-top:10px}
-#down .ctr{font:500 15px var(--mono);margin-top:16px;color:var(--text)}
-#recap{position:fixed;right:18px;bottom:18px;width:420px;background:#14262b;border:1px solid var(--med);border-radius:8px;padding:14px 16px;z-index:9;display:none;box-shadow:0 10px 40px rgba(0,0,0,.5)}
-#recap.show{display:block}
-#recap h4{font:700 20px var(--num);color:var(--med)}
-#recap p{color:var(--mute);font-size:12.5px;margin:4px 0 8px}
-#recap ul{list-style:none;padding:0;font:13px var(--mono)}
-#recap li{padding:3px 0;display:flex;justify-content:space-between}
-#recap button{margin-top:10px;background:transparent;border:1px solid var(--rule);border-radius:4px;padding:5px 10px;cursor:pointer}
+#down .box{max-width:540px;text-align:center;padding:30px;background:var(--surface);border:1px solid var(--yellow);border-radius:12px;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+#down .big{font:700 30px var(--num);color:var(--yellow);letter-spacing:.03em;text-transform:uppercase}
+#down p{color:var(--text-dim);margin-top:10px;line-height:1.5}
+#down .ctr{font:600 15px var(--mono);margin-top:16px;color:var(--text)}
 
-@media (max-width:1100px){.monitor{grid-template-columns:1fr}.vitals{grid-template-columns:1fr 1fr;grid-template-rows:auto}.row{grid-template-columns:1fr}.lane,.axis{grid-template-columns:110px 1fr 110px}}
-@media (max-width:640px){.vital .v{font-size:72px}header{flex-wrap:wrap}}
+#recap{
+  position:fixed;right:18px;bottom:48px;width:430px;max-width:calc(100vw - 36px);
+  background:var(--surface);border:1px solid var(--yellow);border-radius:10px;padding:14px 16px;
+  z-index:35;display:none;box-shadow:0 16px 48px rgba(0,0,0,.6);
+}
+#recap.show{display:block}
+#recap h4{font:700 16px var(--sans);color:var(--yellow)}
+#recap p{color:var(--text-dim);font-size:12px;margin:4px 0 9px;line-height:1.45}
+#recap ul{list-style:none;font:12px var(--mono);border-top:1px solid var(--border);padding-top:6px}
+#recap li{padding:4px 0;display:flex;justify-content:space-between;border-bottom:1px solid rgba(30,49,72,.5)}
+#recap button{margin-top:10px;padding:5px 12px;border-radius:6px;background:var(--surface2);border:1px solid var(--border-hi);font:600 11px var(--mono);color:var(--text)}
+
+@media (max-width:1240px){
+  .app{height:auto;min-height:100vh;overflow:visible}
+  .body-grid,.workspace,.content{overflow:visible}
+  .subbar{flex-wrap:wrap}
+  .dash-grid{grid-template-columns:1fr}
+  .wstrip.tall{height:104px;flex:none}
+  .wstrip.compact{height:76px;flex:none}
+  .trend-wrap{height:150px;flex:none}
+  .two-col,.audio-grid{grid-template-columns:1fr}
+}
+@media (max-width:920px){
+  .body-grid{grid-template-columns:1fr}
+  .sidebar{border-right:none;border-bottom:1px solid var(--border)}
+  .proc-cards{display:grid;grid-template-columns:repeat(2,1fr)}
+  .kpi-strip{grid-template-columns:repeat(2,1fr)}
+}
+@media (max-width:600px){
+  .vpair,.proc-cards{grid-template-columns:1fr}
+  .brand-box{min-width:auto;border-right:none}
+}
 </style>
 </head>
 <body>
-<div class="wrap">
-  <header>
-    <div class="brand"><svg viewBox="0 0 24 24" fill="none" stroke="#4ee38a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h4l2-5 4 11 3-8 2 2h5"/></svg>PulseGuard</div>
-    <div class="pt">Bed <b>4</b> · ICU-B · Adult · <b>Demo patient</b></div>
+<div class="app">
+  <!-- TOP APPLICATION BAR -->
+  <header class="topbar">
+    <div class="brand-box">
+      <div class="brand-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#22d3ee" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h4l2.2-6 3.6 12 2.6-8 1.8 2H22"/></svg>
+      </div>
+      <div>
+        <div class="brand-title">PulseGuard</div>
+        <span class="brand-sub" id="plat-pill">CONNECTING</span>
+      </div>
+    </div>
+
+    <div class="ward-info">
+      <div class="ward-title">ICU-B · Bed 4 · Fault-Isolated Vital Monitor</div>
+      <div class="live-pill" id="live-pill"><span class="dot"></span><span id="live-txt">LIVE TELEMETRY (CONNECTING…)</span></div>
+    </div>
+
     <div class="sp"></div>
-    <span class="badge" id="plat">—</span>
-    <span class="badge" id="sched">—</span>
-    <div id="clock">--:--:--</div>
+
+    <div class="top-right">
+      <button class="audio-chip" id="top-audio" title="Toggle or unlock Web Audio bedside alarms">
+        <span id="top-audio-ico">🔊</span><span id="top-audio-lbl">AUDIO READY</span>
+      </button>
+      <div class="sched-meta">
+        <div class="primary" id="sched-lbl">QNX RT Isolation</div>
+        <div class="secondary" id="clock">-- --- ---- --:--:--</div>
+      </div>
+      <button class="bell-btn" id="bell-btn" title="Open Core Alarm Log">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+        <span class="bell-cnt" id="bell-cnt">0</span>
+      </button>
+    </div>
   </header>
 
-  <div id="alarmbar" role="status" aria-live="assertive">
-    <div><div class="lbl" id="alarmtxt">Connecting…</div><div class="sub" id="alarmsub">Waiting for alarm core</div></div>
-    <button class="silence" id="silence">Pause audio 2:00</button>
+  <div class="body-grid">
+    <!-- LEFT NAVIGATION & PROCESS FLEET SIDEBAR -->
+    <aside class="sidebar">
+      <div class="nav-head"><span>Navigation</span><span>v2</span></div>
+      <nav class="nav-list" id="nav-list">
+        <button class="nav-btn active" data-view="dashboard">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+          Live Dashboard
+        </button>
+        <button class="nav-btn" data-view="isolation">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          Fault Isolation
+          <span class="pill" id="nav-restarts">0↻</span>
+        </button>
+        <button class="nav-btn" data-view="timing">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          Timing &amp; Jitter
+          <span class="pill" id="nav-misses">0</span>
+        </button>
+        <button class="nav-btn" data-view="logs">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          Alert Logs
+          <span class="pill" id="nav-evcnt">0</span>
+        </button>
+        <button class="nav-btn" data-view="settings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          Audio &amp; Settings
+        </button>
+      </nav>
+
+      <div class="sidebar-divider"></div>
+      <div class="nav-head"><span>Isolated Processes</span><span id="proc-up-cnt">3/3</span></div>
+      <div class="proc-cards" id="proc-cards"></div>
+    </aside>
+
+    <!-- MAIN WORKSPACE -->
+    <div class="workspace">
+      <!-- PATIENT & QUICK ACTION BAR -->
+      <div class="subbar">
+        <div class="pt-name">Demo Patient · Bed 4</div>
+        <div class="pt-meta">
+          <span>ICU-B</span>
+          <span>Core PID <b id="sub-corepid">—</b> (#<b id="sub-boots">—</b>)</span>
+          <span><b id="sub-frontend">Simulator</b></span>
+          <span><b id="sub-scn">Normal sinus</b></span>
+        </div>
+        <div class="actions">
+          <button class="act-btn" id="silence">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+            <span id="silence-lbl">Alarm Pause</span>
+          </button>
+          <button class="act-btn" id="test-audio">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+            Test Audio
+          </button>
+          <button class="act-btn danger" id="quick-headline">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            Kill Display 6s + Desat
+          </button>
+          <button class="act-btn" id="stress" aria-pressed="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/></svg>
+            Stress: <span id="stressst">Off</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- ACTIVE ALARM BAR (visible whenever any alarm is active) -->
+      <div id="alarmbar" role="status" aria-live="assertive">
+        <div class="albl" id="alarmtxt">No Active Alarms</div>
+        <div class="asub" id="alarmsub"></div>
+        <button class="asil" id="alarmbar-sil">Pause Audio 2:00</button>
+      </div>
+
+      <!-- MAIN CONTENT VIEWS -->
+      <main class="content">
+        <!-- VIEW 1: LIVE DASHBOARD -->
+        <section class="view active" id="view-dashboard">
+          <div class="dash-grid">
+            <!-- LEFT HERO PANEL: UNIFIED WAVEFORMS + TREND TIMELINE -->
+            <div class="hero-panel col-main">
+              <div class="panel-head" style="margin-bottom:2px">
+                <div>
+                  <div class="panel-title">Real-Time Telemetry Waveforms</div>
+                  <div class="panel-sub" id="wave-sub" style="margin-top:2px">Time Window: 6s · Sweep: 25 mm/s · Lead II · 250 Hz · Live Feed: Running</div>
+                </div>
+              </div>
+              <div class="wave-stack">
+                <div class="wstrip tall">
+                  <span class="wlabel" style="color:var(--green)"><span class="wdot" style="background:var(--green)"></span><span id="tag1">ECG Lead II · x1.0</span></span>
+                  <span class="wbadge hr" id="wbadge-hr">♥ -- bpm</span>
+                  <canvas id="ecg"></canvas>
+                </div>
+                <div class="wstrip tall">
+                  <span class="wlabel" style="color:var(--cyan)"><span class="wdot" style="background:var(--cyan)"></span><span id="tag2">SpO₂ PLETH</span><span id="sqi" style="color:var(--mute);font-weight:500">· signal OK</span></span>
+                  <span class="wbadge sp" id="wbadge-sp">-- %</span>
+                  <canvas id="pleth"></canvas>
+                </div>
+                <div class="wstrip compact">
+                  <span class="wlabel" style="color:var(--yellow)"><span class="wdot" style="background:var(--yellow)"></span>CORE 100 Hz TICK JITTER <span style="color:var(--mute);font-weight:500">· deadline 2,000 µs</span></span>
+                  <span class="wbadge jit" id="wbadge-jit">0 µs</span>
+                  <canvas id="jitwave"></canvas>
+                </div>
+                <div class="lanes-well">
+                  <div class="lanes-top">
+                    <span class="lt"><span class="wdot"></span>FAULT ISOLATION LANES</span>
+                    <span class="lr">Hatching = down · Amber = restart · /pg_state PROT_READ</span>
+                  </div>
+                  <div id="lanes-compact"></div>
+                  <div class="lane-axis"><span></span><div><span>−120 s</span><span>−60 s</span><span>now</span></div><span></span></div>
+                </div>
+              </div>
+
+              <div class="trend-head">
+                <div class="trend-title">Vitals Trend Timeline <span class="panel-sub" id="trend-span" style="margin-left:6px">(rolling 5 min · core shm)</span></div>
+                <div class="trend-legend">
+                  <span style="color:var(--green)"><i style="background:var(--green)"></i>Heart Rate <b id="tr-hr">--</b> bpm</span>
+                  <span style="color:var(--cyan)"><i style="background:var(--cyan)"></i>SpO₂ <b id="tr-sp">--</b>%</span>
+                </div>
+              </div>
+              <div class="trend-wrap"><canvas id="trend"></canvas></div>
+            </div>
+
+            <!-- RIGHT HERO PANEL: LIVE PULSE & VITALS + DRILLS + TIMING CARDS -->
+            <div class="hero-panel col-right">
+              <div class="sec-label">Live Pulse &amp; Vitals</div>
+
+              <!-- GREEN CARD: HR -->
+              <div class="vcard hero-vital" id="vhr">
+                <div class="vcard-hdr green">
+                  <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+                  Pulse / Heart Rate (ECG / Pleth)
+                  <span class="hdr-right">50–120</span>
+                </div>
+                <div class="vcard-body">
+                  <div class="vsplit">
+                    <div>
+                      <div class="vnum-row"><span class="vnum green" id="hr">--</span><span class="vunit">bpm</span></div>
+                      <div class="vmeta">Normal range: 50–120 bpm</div>
+                    </div>
+                    <canvas class="vspark" id="sphr"></canvas>
+                  </div>
+                  <div class="vfoot">
+                    <span class="rhythm-pill" id="rhythm-pill">ACQUIRING</span>
+                    <span class="vstat">HB age: <b id="hb-age">--</b></span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- CYAN CARD: SpO2 -->
+              <div class="vcard hero-vital" id="vsp">
+                <div class="vcard-hdr cyan">
+                  <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>
+                  Pulse Oximetry (SpO₂)
+                  <span class="hdr-right">90–100%</span>
+                </div>
+                <div class="vcard-body">
+                  <div class="vsplit">
+                    <div>
+                      <div class="vnum-row"><span class="vnum cyan" id="spo2">--</span><span class="vunit">%</span></div>
+                      <div class="vmeta">Range: 90–100% · PR: <b id="pr-mirror">-- bpm</b></div>
+                    </div>
+                    <canvas class="vspark" id="spsp"></canvas>
+                  </div>
+                  <div class="vfoot">
+                    <span class="rhythm-pill cyan" id="sqi-pill">PERFUSION OK</span>
+                    <span class="vstat">Samples: <b id="smp-cnt">0</b></span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- RED CARD: FAULT DRILLS & CONSOLE -->
+              <div class="vcard hero-ctl" id="vctl">
+                <div class="vcard-hdr red">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                  Fault Drills &amp; Console
+                  <span class="hdr-right" id="consnote">ACTIVE</span>
+                </div>
+                <div class="vcard-body">
+                  <div>
+                    <div class="ctl-sec-lbl">Patient Condition</div>
+                    <div class="scn-grid" id="scn"></div>
+                  </div>
+                  <div>
+                    <div class="ctl-sec-lbl mt">Fault Isolation Drills</div>
+                    <div class="drill-grid" id="drills">
+                      <button class="drill-btn primary" data-kill="display" data-inject="desaturation" data-hold="6000" title="Kill display for 6 s + start desaturation">
+                        <strong>Kill UI 6s+Desat</strong>
+                        <span>headline</span>
+                      </button>
+                      <button class="drill-btn" data-crash="1" title="Crash display with SIGSEGV">
+                        <strong>Crash Display</strong>
+                        <span>SEGV</span>
+                      </button>
+                      <button class="drill-btn" data-kill="sensor" data-hold="3000" title="Kill sensor for 3 s">
+                        <strong>Kill Sensor 3s</strong>
+                        <span>50 ms</span>
+                      </button>
+                      <button class="drill-btn" data-kill="core" title="Kill alarm core (immediate restart)">
+                        <strong>Kill Alarm Core</strong>
+                        <span>watchdog</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- YELLOW + ORANGE MINI PAIR: JITTER & IPC LATENCY -->
+              <div class="vpair">
+                <div class="vcard" id="kmiss">
+                  <div class="vcard-hdr yellow">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                    Tick Jitter
+                  </div>
+                  <div class="vcard-body">
+                    <div class="vnum-row"><span class="vnum yellow" id="jmax">0</span><span class="vunit">µs</span></div>
+                    <div class="vmeta">Misses: <b id="miss">0</b> / <span id="ticks-cnt">0</span></div>
+                    <div class="vmeta">Deadline: 2,000 µs</div>
+                  </div>
+                </div>
+                <div class="vcard">
+                  <div class="vcard-hdr orange">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+                    IPC Latency
+                  </div>
+                  <div class="vcard-body">
+                    <div class="vnum-row"><span class="vnum orange" id="latavg">0</span><span class="vunit">µs</span></div>
+                    <div class="vmeta">Loss detect: <b id="ldet">— ms</b></div>
+                    <div class="vmeta">Sample gaps: <b id="gaps-cnt">0</b></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 2: FAULT ISOLATION -->
+        <section class="view" id="view-isolation">
+          <div class="panel">
+            <div class="panel-head">
+              <div class="panel-title">Process Isolation Timeline (−120 s → now)</div>
+              <div class="panel-sub">Only pg_core writes /pg_state · pg_display and pg_supervisor map it PROT_READ</div>
+            </div>
+            <div class="lanes-well" style="padding:14px">
+              <div id="lanes-full"></div>
+              <div class="lane-axis" style="margin-top:8px"><span></span><div><span>−120 s</span><span>−90 s</span><span>−60 s</span><span>−30 s</span><span>now</span></div><span></span></div>
+            </div>
+          </div>
+          <div class="panel" style="margin-top:12px">
+            <div class="panel-head">
+              <div class="panel-title">Process Supervision Table</div>
+              <div class="panel-sub">Owned by pg_supervisor in /pg_sys</div>
+            </div>
+            <table class="tbl">
+              <thead><tr><th>Process</th><th>Priority</th><th>PID</th><th>State</th><th>Restarts</th><th>Uptime</th><th>Role</th></tr></thead>
+              <tbody id="proc-table"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- VIEW 3: TIMING & JITTER -->
+        <section class="view" id="view-timing">
+          <div class="kpi-strip">
+            <div class="kpi-box" id="t-kmiss"><div class="k">DEADLINE MISSES (≥2,000 µs)</div><div class="n" id="t-miss">0</div></div>
+            <div class="kpi-box"><div class="k">WORST TICK JITTER</div><div class="n" id="t-jmax">0 µs</div></div>
+            <div class="kpi-box"><div class="k">AVG SAMPLE → CORE IPC</div><div class="n" id="t-latavg">0 µs</div></div>
+            <div class="kpi-box"><div class="k">LAST SENSOR-LOSS DETECT</div><div class="n" id="t-ldet">— ms</div></div>
+          </div>
+          <div class="two-col">
+            <div class="panel">
+              <div class="panel-head">
+                <div class="panel-title">100 Hz Core Tick Wake-up Jitter Histogram</div>
+                <div class="panel-sub" id="tnote">Deadline: 2,000 µs</div>
+              </div>
+              <canvas class="hist-canvas" id="hist"></canvas>
+            </div>
+            <div class="panel">
+              <div class="panel-head">
+                <div class="panel-title">Recent 120-Tick Jitter Oscilloscope</div>
+                <div class="panel-sub">Red dashed line = 2,000 µs deadline</div>
+              </div>
+              <canvas class="hist-canvas" id="jitwave-lg"></canvas>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 4: ALARM LOGS -->
+        <section class="view" id="view-logs">
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <div class="panel-title">Core Alarm Event Log</div>
+                <div class="panel-sub" id="evcount">Kept by pg_core in /pg_state — survives display crashes and core restarts</div>
+              </div>
+              <div class="filter-row" id="log-filters">
+                <button class="fbtn active" data-f="all">All</button>
+                <button class="fbtn" data-f="raised">Raised Only</button>
+                <button class="fbtn" data-f="blackout">During Outage</button>
+              </div>
+            </div>
+            <table class="tbl">
+              <thead><tr><th>Time</th><th>Priority</th><th>State</th><th>Alarm</th><th>Eval Latency</th></tr></thead>
+              <tbody id="events-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- VIEW 5: AUDIO & SETTINGS -->
+        <section class="view" id="view-settings">
+          <div class="audio-grid">
+            <div class="panel">
+              <div class="panel-head">
+                <div class="panel-title">Web Audio Bedside Alarm Synthesizer</div>
+                <div class="panel-sub" id="aud-state-sub">Built-in IEC-style multi-tone engine</div>
+              </div>
+              <p style="color:var(--text-dim);font-size:12.5px">
+                Generates priority-tiered bedside tones locally in the browser using Web Audio API (zero external assets). Automatically pauses for 2:00 when <b>Alarm Pause</b> is pressed.
+              </p>
+              <div class="range-row">
+                <span style="font:600 11.5px var(--mono);color:var(--mute)">VOLUME</span>
+                <input type="range" id="aud-vol" min="0" max="100" value="40">
+                <span style="font:600 12px var(--mono);min-width:38px;text-align:right" id="aud-vol-lbl">40%</span>
+              </div>
+              <div class="tone-btns">
+                <button class="act-btn danger" id="test-p3">Test High (P3)</button>
+                <button class="act-btn active-warn" id="test-p2">Test Medium (P2)</button>
+                <button class="act-btn" id="test-p1">Test Advisory (P1)</button>
+              </div>
+            </div>
+            <div class="panel">
+              <div class="panel-head">
+                <div class="panel-title">Runtime &amp; Isolation Configuration</div>
+                <div class="panel-sub">Read from /api/state</div>
+              </div>
+              <table class="tbl">
+                <tbody id="sys-info-tb"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <!-- BOTTOM RECENT ACTIVITY TICKER -->
+      <footer class="activity-bar">
+        <span class="activity-lbl">Recent Activity:</span>
+        <div class="activity-items" id="activity-items"><span style="color:var(--mute)">No alarms yet — normal sinus telemetry active.</span></div>
+        <button class="act-link" id="activity-more">Alert Logs →</button>
+      </footer>
+    </div>
   </div>
-
-  <section class="monitor">
-    <div class="strips">
-      <div class="strip"><canvas id="ecg"></canvas><span class="tag" id="tag1" style="color:var(--hr)">II · ECG</span><span class="scale" id="scale1">25 mm/s · 1 mV</span></div>
-      <div class="strip"><canvas id="pleth"></canvas><span class="tag" id="tag2" style="color:var(--spo2)">PLETH</span><span class="scale" id="sqi">perfusion</span></div>
-    </div>
-    <div class="vitals">
-      <div class="vital hr" id="vhr"><div class="h"><span>HR</span><span class="lim">120<br>50</span></div><div class="v" id="hr">--</div><div class="u">bpm</div><canvas class="spark" id="sphr"></canvas></div>
-      <div class="vital sp" id="vsp"><div class="h"><span>SpO₂</span><span class="lim">100<br>90</span></div><div class="v" id="spo2">--</div><div class="u">%</div><canvas class="spark" id="spsp"></canvas></div>
-    </div>
-  </section>
-
-  <section class="lanes">
-    <div class="sec-h"><h2>Fault isolation</h2><p>Each component is its own process. Hatching = down, amber tick = restarted. Only the alarm core lane decides patient safety.</p></div>
-    <div id="lanes"></div>
-    <div class="axis"><span></span><div><span id="ax0">−120 s</span><span>−60 s</span><span>now</span></div><span></span></div>
-  </section>
-
-  <section class="row">
-    <div class="card">
-      <div class="sec-h"><h2>Timing evidence</h2><p>Alarm core 100 Hz tick, measured on target</p></div>
-      <div class="kpis">
-        <div class="kpi" id="kmiss"><div class="k">Deadline misses</div><div class="n" id="miss">0</div></div>
-        <div class="kpi"><div class="k">Worst tick jitter</div><div class="n" id="jmax">0<small>µs</small></div></div>
-        <div class="kpi"><div class="k">Sensor-loss detect</div><div class="n" id="ldet">—<small>ms</small></div></div>
-      </div>
-      <canvas id="hist"></canvas>
-      <div class="note" id="tnote">Histogram of tick wake-up lateness. Deadline: 2,000 µs.</div>
-    </div>
-    <div class="card">
-      <div class="sec-h"><h2>Alarm log</h2><p id="evcount">Kept by the core, not the display</p></div>
-      <ul class="events" id="events"><li class="empty">No alarms yet.</li></ul>
-    </div>
-    <div class="card console">
-      <div class="sec-h"><h2>Operator console</h2><p>Demo controls</p></div>
-      <h3>Patient condition</h3>
-      <div class="seg" id="scn"></div>
-      <h3>Fault drills</h3>
-      <div class="drill">
-        <button class="primary" data-kill="display" data-inject="desaturation" data-hold="6000">Kill display for 6 s + start desaturation<span>headline test</span></button>
-        <button data-crash="1">Crash display (NULL dereference)<span>UI bug</span></button>
-        <button data-kill="sensor" data-hold="3000">Kill sensor for 3 s<span>driver fault</span></button>
-        <button data-kill="core">Kill alarm core<span>watchdog restart</span></button>
-      </div>
-      <h3>Load</h3>
-      <button class="toggle" id="stress" aria-pressed="false"><span>CPU stress (all cores, below core priority)</span><b id="stressst">Off</b></button>
-    </div>
-  </section>
 </div>
 
+<!-- BLACKOUT OVERLAY & RECONNECT RECAP -->
 <div id="down" role="alert"><div class="box">
-  <div class="big">Display process restarting</div>
-  <p>This screen is down. The alarm core keeps evaluating every 10 ms in its own process, and its alarm log lives in shared memory owned by the supervisor.</p>
+  <div class="big">Display Process Restarting</div>
+  <p>This UI process is down. The alarm core continues evaluating every 10 ms in its own isolated process, and its alarm log persists in supervisor-owned shared memory.</p>
   <div class="ctr" id="downfor">down 0.0 s</div>
 </div></div>
-<div id="recap" role="status"><h4>While the display was down</h4><p id="recapsub"></p><ul id="recapl"></ul><button id="recapx">Dismiss</button></div>
+
+<div id="recap" role="status">
+  <h4>While the display was down</h4>
+  <p id="recapsub"></p>
+  <ul id="recapl"></ul>
+  <button id="recapx">Dismiss</button>
+</div>
 
 <script>
 const $=id=>document.getElementById(id);
-const PRIO_COL=['', 'var(--low)','var(--med)','var(--high)'];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const PRIO_COL=['', '#60a5fa','#eab308','#ef4444'];
 const SCN=['normal','tachycardia','bradycardia','desaturation','asystole','dropout'];
-const SCN_L={normal:'Normal sinus',tachycardia:'Tachycardia',bradycardia:'Bradycardia',desaturation:'Desaturation',asystole:'Asystole',dropout:'Probe off'};
-let st=null, waveIdx=0, lastDisplayPid=0, lastSeenEvt=null, downSince=0, ok=true, fails=0;
+const SCN_L={normal:'Norm',tachycardia:'Tachy',bradycardia:'Brady',desaturation:'Desat',asystole:'Asyst',dropout:'Drop'};
+const SCN_FULL={normal:'Normal sinus',tachycardia:'Tachycardia',bradycardia:'Bradycardia',desaturation:'Desaturation',asystole:'Asystole',dropout:'Probe off'};
+const PROC_ROLE={
+  pg_core:'Alarm engine · R-peak/SpO₂ · sole /pg_state writer',
+  pg_sensor:'250 Hz acquisition (MAX30102 I²C or simulator)',
+  pg_display:'HTTP dashboard · maps /pg_state PROT_READ',
+  pg_stress:'Optional all-core CPU load generator below core prio'
+};
+const MONTHS=['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
 
-/* ---------- sweep waveform renderer (monitor-style erase bar) ---------- */
+let st=null, waveIdx=0, lastDisplayPid=0, lastCorePid=0, downSince=0, ok=true, fails=0;
+let activeView='dashboard', logFilter='all';
+const blackouts=[];
+const ecgMini=[];
+
+/* ---------- Web Audio IEC-style bedside alarm annunciator ---------- */
+const AudioEngine=(()=>{
+  let ctx=null, lastBeep=0, vol=0.40;
+  function unlock(){
+    const AC=window.AudioContext||window.webkitAudioContext;
+    if(!AC) return false;
+    if(!ctx) ctx=new AC();
+    if(ctx.state==='suspended') ctx.resume().catch(()=>{});
+    return ctx.state==='running';
+  }
+  function isReady(){ return !!(ctx && ctx.state==='running'); }
+  function setVol(v){ vol=Math.max(0, Math.min(1, v)); }
+  function note(freq, start, dur, amp){
+    if(!ctx || vol<=0) return;
+    const o1=ctx.createOscillator(), o2=ctx.createOscillator(), g=ctx.createGain();
+    o1.type='sine'; o1.frequency.setValueAtTime(freq, start);
+    o2.type='triangle'; o2.frequency.setValueAtTime(freq*2, start);
+    const g2=ctx.createGain(); g2.gain.setValueAtTime(0.18, start);
+    const peak=amp*vol;
+    g.gain.setValueAtTime(0.0001, start);
+    g.gain.linearRampToValueAtTime(peak, start+0.015);
+    g.gain.setValueAtTime(peak, start+Math.max(0.02, dur-0.02));
+    g.gain.linearRampToValueAtTime(0.0001, start+dur);
+    o1.connect(g); o2.connect(g2); g2.connect(g); g.connect(ctx.destination);
+    o1.start(start); o2.start(start);
+    o1.stop(start+dur+0.02); o2.stop(start+dur+0.02);
+  }
+  function playPattern(prio, onDone){
+    const AC=window.AudioContext||window.webkitAudioContext;
+    if(!AC) return;
+    if(!ctx) ctx=new AC();
+    const go=()=>{
+      const t=ctx.currentTime+0.02;
+      if(prio===3){
+        /* High priority: urgent 5-pulse (3+2) clinical burst */
+        note(880, t,      0.095, 0.32);
+        note(988, t+0.14, 0.095, 0.32);
+        note(784, t+0.28, 0.095, 0.32);
+        note(988, t+0.52, 0.095, 0.32);
+        note(784, t+0.66, 0.11,  0.32);
+      } else if(prio===2){
+        /* Medium priority: 3-pulse warning cadence */
+        note(660, t,      0.12, 0.25);
+        note(660, t+0.20, 0.12, 0.25);
+        note(523, t+0.40, 0.14, 0.25);
+      } else {
+        /* Advisory: soft 2-tone chime */
+        note(587, t,      0.12, 0.16);
+        note(440, t+0.16, 0.15, 0.14);
+      }
+      if(onDone) onDone();
+    };
+    if(ctx.state==='suspended') ctx.resume().then(go).catch(()=>{});
+    else go();
+  }
+  function tick(top, silenced){
+    if(!top || silenced || !isReady()) return;
+    const now=performance.now();
+    const gap=top===3?2100 : top===2?3400 : 6800;
+    if(now-lastBeep<gap) return;
+    lastBeep=now;
+    playPattern(top);
+  }
+  window.addEventListener('pointerdown', e=>{
+    if(!e.target.closest('#silence') && !e.target.closest('#alarmbar-sil')) unlock();
+  }, {passive:true});
+  window.addEventListener('keydown', unlock, {passive:true});
+  return {unlock, isReady, setVol, playPattern, tick};
+})();
+
+/* ---------- Ring-Buffered Sweep Waveform Renderer (ICU phosphor style) ---------- */
 function Strip(canvas, color, lo, hi){
-  const ctx=canvas.getContext('2d'); let w=0,h=0,x=0,lastY=null; const dpr=window.devicePixelRatio||1;
-  const pxPerSample=()=> (w/ (250*6));         // 6 s across the strip
-  function resize(){ const r=canvas.getBoundingClientRect(); w=r.width; h=r.height; canvas.width=w*dpr; canvas.height=h*dpr; ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,w,h); x=0; lastY=null; grid(0,w); }
-  function grid(x0,x1){ ctx.save(); ctx.strokeStyle='#0c1d21'; ctx.lineWidth=1; for(let gx=Math.ceil(x0/25)*25; gx<x1; gx+=25){ctx.beginPath();ctx.moveTo(gx+.5,0);ctx.lineTo(gx+.5,h);ctx.stroke();} for(let gy=0;gy<h;gy+=25){ctx.beginPath();ctx.moveTo(x0,gy+.5);ctx.lineTo(x1,gy+.5);ctx.stroke();} ctx.restore(); }
-  function push(arr){
+  const ctx=canvas.getContext('2d');
+  const N=250*6; // 6 s at 250 Hz
+  const buf=new Array(N).fill(null);
+  let w=0, h=0, head=0, filled=0;
+  const dpr=window.devicePixelRatio||1;
+
+  function resize(){
+    const r=canvas.getBoundingClientRect();
+    if(!r.width || !r.height) return;
+    w=r.width; h=r.height;
+    canvas.width=Math.round(w*dpr); canvas.height=Math.round(h*dpr);
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    draw();
+  }
+  function yFor(v){
+    const cl=Math.max(lo, Math.min(hi, v));
+    return (h-8)-((cl-lo)/(hi-lo))*(h-16);
+  }
+  function draw(){
     if(!w) resize();
-    const dx=pxPerSample();
-    ctx.lineWidth=2; ctx.strokeStyle=color; ctx.lineJoin='round';
-    for(const v of arr){
-      const y=h-((v-lo)/(hi-lo))*h;
-      const nx=x+dx;
-      ctx.clearRect(x+1, 0, 14, h); grid(x+1, x+15);
-      if(lastY!==null && v!==null){ ctx.beginPath(); ctx.moveTo(x,lastY); ctx.lineTo(nx,y); ctx.stroke(); }
-      lastY=y; x=nx; if(x>=w){x=0; lastY=null;}
+    if(!w) return;
+    ctx.clearRect(0,0,w,h);
+    /* crisp clinical background grid */
+    ctx.save();
+    ctx.strokeStyle='#132236'; ctx.lineWidth=1;
+    ctx.beginPath();
+    for(let gx=0; gx<w; gx+=24){ ctx.moveTo(gx+.5,0); ctx.lineTo(gx+.5,h); }
+    for(let gy=0; gy<h; gy+=24){ ctx.moveTo(0,gy+.5); ctx.lineTo(w,gy+.5); }
+    ctx.stroke();
+    ctx.restore();
+
+    if(!filled) return;
+    const gap=28; // clean monitor erase-bar gap ahead of sweep head
+    const dx=w/N;
+
+    ctx.save();
+    ctx.strokeStyle=color; ctx.lineWidth=2; ctx.lineJoin='round'; ctx.lineCap='round';
+    ctx.shadowColor=color; ctx.shadowBlur=4;
+    ctx.beginPath();
+    let open=false;
+    for(let i=0;i<N;i++){
+      /* skip erase gap immediately ahead of head */
+      const distAhead=(i-head+N)%N;
+      if(filled>=N && distAhead<gap){ open=false; continue; }
+      const v=buf[i];
+      if(v===null){ open=false; continue; }
+      const px=i*dx, py=yFor(v);
+      if(open) ctx.lineTo(px,py); else { ctx.moveTo(px,py); open=true; }
     }
+    ctx.stroke();
+
+    /* glowing leading phosphor dot at sweep head */
+    const lastIdx=(head-1+N)%N;
+    if(buf[lastIdx]!==null){
+      ctx.fillStyle='#ffffff'; ctx.shadowColor=color; ctx.shadowBlur=8;
+      ctx.beginPath(); ctx.arc(lastIdx*dx, yFor(buf[lastIdx]), 2.6, 0, Math.PI*2); ctx.fill();
+    }
+    ctx.restore();
+  }
+  function push(arr){
+    if(!arr || !arr.length) return;
+    for(let i=0;i<arr.length;i++){
+      buf[head]=arr[i];
+      head=(head+1)%N;
+      if(filled<N) filled++;
+    }
+    draw();
   }
   function flat(n){ push(new Array(n).fill(null)); }
-  window.addEventListener('resize',resize); return {push,flat,resize};
+  window.addEventListener('resize', resize);
+  return {push, flat, resize, draw};
 }
-const ecg=Strip($('ecg'),'#4ee38a',-0.5,1.4), pleth=Strip($('pleth'),'#41d3f0',-0.05,1.15);
+const ecg=Strip($('ecg'),'#26d068',-0.5,1.45), pleth=Strip($('pleth'),'#22d3ee',-0.05,1.15);
 
-function spark(c,data,color,lo,hi){
-  const r=c.getBoundingClientRect(),d=window.devicePixelRatio||1; c.width=r.width*d;c.height=r.height*d;
-  const x=c.getContext('2d'); x.setTransform(d,0,0,d,0,0); x.clearRect(0,0,r.width,r.height);
-  const v=data.slice(-120); if(v.length<2)return; x.strokeStyle=color; x.lineWidth=1.5; x.beginPath(); let s=false;
-  v.forEach((p,i)=>{ if(p==null||p<0){s=false;return;} const px=i/(119)*r.width, py=r.height-((Math.min(hi,Math.max(lo,p))-lo)/(hi-lo))*r.height; s?x.lineTo(px,py):x.moveTo(px,py); s=true; }); x.stroke();
+/* ---------- Jitter Oscilloscope (100 Hz recent ring) ---------- */
+function drawJitterWave(c, arr, deadlineUs){
+  const r=c.getBoundingClientRect(); if(!r.width||!r.height) return;
+  const d=window.devicePixelRatio||1; c.width=Math.round(r.width*d); c.height=Math.round(r.height*d);
+  const ctx=c.getContext('2d'); ctx.setTransform(d,0,0,d,0,0);
+  const w=r.width, h=r.height;
+  ctx.clearRect(0,0,w,h);
+  /* fine grid */
+  ctx.strokeStyle='#132236'; ctx.lineWidth=1;
+  for(let gx=0; gx<w; gx+=24){ ctx.beginPath(); ctx.moveTo(gx+.5,0); ctx.lineTo(gx+.5,h); ctx.stroke(); }
+  for(let gy=0; gy<h; gy+=20){ ctx.beginPath(); ctx.moveTo(0,gy+.5); ctx.lineTo(w,gy+.5); ctx.stroke(); }
+  const maxVal=Math.max(deadlineUs*1.15, ...arr, 500);
+  /* deadline dashed reference */
+  const dlY=(h-8)-(deadlineUs/maxVal)*(h-18);
+  ctx.save(); ctx.strokeStyle='rgba(239,68,68,.55)'; ctx.setLineDash([4,4]); ctx.lineWidth=1;
+  ctx.beginPath(); ctx.moveTo(0,dlY); ctx.lineTo(w,dlY); ctx.stroke(); ctx.restore();
+  if(arr.length<2) return;
+  ctx.save();
+  ctx.strokeStyle='#eab308'; ctx.lineWidth=1.8; ctx.shadowColor='#eab308'; ctx.shadowBlur=4;
+  ctx.beginPath();
+  arr.forEach((v,i)=>{
+    const px=(i/(arr.length-1))*w;
+    const py=(h-8)-(Math.min(maxVal,v)/maxVal)*(h-18);
+    i?ctx.lineTo(px,py):ctx.moveTo(px,py);
+  });
+  ctx.stroke();
+  /* highlight deadline breaches */
+  ctx.shadowBlur=0; ctx.fillStyle='#ef4444';
+  arr.forEach((v,i)=>{
+    if(v>=deadlineUs){
+      const px=(i/(arr.length-1))*w, py=(h-8)-(Math.min(maxVal,v)/maxVal)*(h-18);
+      ctx.beginPath(); ctx.arc(px,py,3,0,Math.PI*2); ctx.fill();
+    }
+  });
+  ctx.restore();
 }
 
-function hist(c,bins,deadlineBin){
-  const r=c.getBoundingClientRect(),d=window.devicePixelRatio||1; c.width=r.width*d;c.height=r.height*d;
-  const x=c.getContext('2d'); x.setTransform(d,0,0,d,0,0); x.clearRect(0,0,r.width,r.height);
-  const labels=['<10','<25','<50','<100','<250','<500','<1k','≥1k µs'], tot=bins.reduce((a,b)=>a+b,0)||1;
-  const bw=r.width/8, H=r.height-18;
-  bins.forEach((b,i)=>{ const f=b/tot, hh=b? Math.max(2, Math.sqrt(f)*H):0;
-    x.fillStyle= i>=7? '#ff4a3d' : i>=5? '#ffc23d' : '#2c7b52'; x.fillRect(i*bw+4,H-hh,bw-8,hh);
-    x.fillStyle='#6f8c93'; x.font='10px IBM Plex Mono, monospace'; x.textAlign='center'; x.fillText(labels[i],i*bw+bw/2,r.height-4);
-    if(b){ x.fillStyle='#d9e6e8'; x.fillText((f*100).toFixed(f<0.01?2:1)+'%',i*bw+bw/2,Math.max(10,H-hh-4)); }
+/* ---------- Mini Sparklines inside Vital Cards ---------- */
+function drawSpark(c, data, color, lo, hi, allowNeg){
+  const r=c.getBoundingClientRect(); if(!r.width||!r.height) return;
+  const d=window.devicePixelRatio||1; c.width=Math.round(r.width*d); c.height=Math.round(r.height*d);
+  const ctx=c.getContext('2d'); ctx.setTransform(d,0,0,d,0,0); ctx.clearRect(0,0,r.width,r.height);
+  const v=data.slice(allowNeg?-240:-90); if(v.length<2) return;
+  ctx.strokeStyle=color; ctx.lineWidth=1.5; ctx.lineJoin='round'; ctx.beginPath();
+  let started=false;
+  v.forEach((p,i)=>{
+    if(p==null||(!allowNeg&&p<0)){ started=false; return; }
+    const px=(i/Math.max(1,v.length-1))*r.width;
+    const py=(r.height-4)-((Math.min(hi,Math.max(lo,p))-lo)/(hi-lo))*(r.height-8);
+    started?ctx.lineTo(px,py):ctx.moveTo(px,py); started=true;
+  });
+  ctx.stroke();
+}
+
+/* ---------- Rounded Rect Helper ---------- */
+function rrect(ctx, x, y, w, h, r){
+  if(ctx.roundRect){ ctx.beginPath(); ctx.roundRect(x,y,w,h,r); return; }
+  const rad=Array.isArray(r)?r[0]:r;
+  ctx.beginPath();
+  ctx.moveTo(x+rad,y); ctx.lineTo(x+w-rad,y); ctx.quadraticCurveTo(x+w,y,x+w,y+rad);
+  ctx.lineTo(x+w,y+h-rad); ctx.quadraticCurveTo(x+w,y+h,x+w-rad,y+h);
+  ctx.lineTo(x+rad,y+h); ctx.quadraticCurveTo(x,y+h,x,y+h-rad);
+  ctx.lineTo(x,y+rad); ctx.quadraticCurveTo(x,y,x+rad,y);
+  ctx.closePath();
+}
+
+/* ---------- Dual Vitals Trend Timeline with Real Alarm Event Markers ---------- */
+function drawTrend(c, s){
+  const r=c.getBoundingClientRect(); if(!r.width||!r.height) return;
+  const d=window.devicePixelRatio||1; c.width=Math.round(r.width*d); c.height=Math.round(r.height*d);
+  const ctx=c.getContext('2d'); ctx.setTransform(d,0,0,d,0,0);
+  const w=r.width, h=r.height, padL=12, padR=12, padT=14, padB=24;
+  const pw=w-padL-padR, ph=h-padT-padB;
+  ctx.clearRect(0,0,w,h);
+
+  /* Grid */
+  ctx.strokeStyle='#15263c'; ctx.lineWidth=1;
+  for(let i=0;i<=4;i++){ const y=padT+(ph*i/4); ctx.beginPath(); ctx.moveTo(padL,y+.5); ctx.lineTo(w-padR,y+.5); ctx.stroke(); }
+  for(let i=0;i<=6;i++){ const x=padL+(pw*i/6); ctx.beginPath(); ctx.moveTo(x+.5,padT); ctx.lineTo(x+.5,padT+ph); ctx.stroke(); }
+
+  const hr=s.trend.hr||[], sp=s.trend.spo2||[], n=hr.length;
+  const winSec=Math.max(60, n);
+  const xForIdx=i=> padL + ((winSec-n+i)/Math.max(1,winSec-1))*pw;
+
+  /* Time axis labels (avoid edge clipping at i=0 and i=6) */
+  ctx.fillStyle='#697f98'; ctx.font='10px ui-monospace, Menlo, monospace';
+  for(let i=0;i<=6;i++){
+    const secAgo=Math.round(winSec*(1-i/6));
+    const dt=new Date(Date.now()-secAgo*1000);
+    const lbl=i===6?'now':dt.toTimeString().slice(0,8);
+    ctx.textAlign=i===0?'left':(i===6?'right':'center');
+    ctx.fillText(lbl, padL+(pw*i/6), h-6);
+  }
+
+  /* Plot series helper: fill each contiguous segment individually so gaps never create diagonal wedges */
+  function plot(arr, lo, hi, color, fill){
+    if(arr.length<2) return;
+    ctx.save();
+    const segs=[];
+    let cur=[];
+    arr.forEach((v,i)=>{
+      if(v==null||v<0){ if(cur.length){ segs.push(cur); cur=[]; } return; }
+      cur.push([xForIdx(i), padT+ph-((Math.min(hi,Math.max(lo,v))-lo)/(hi-lo))*ph]);
+    });
+    if(cur.length) segs.push(cur);
+    for(const seg of segs){
+      if(seg.length<2) continue;
+      ctx.strokeStyle=color; ctx.lineWidth=2; ctx.lineJoin='round';
+      ctx.beginPath();
+      seg.forEach(([px,py],idx)=>{ idx?ctx.lineTo(px,py):ctx.moveTo(px,py); });
+      ctx.stroke();
+      if(fill){
+        ctx.save();
+        ctx.globalAlpha=0.08; ctx.fillStyle=color;
+        ctx.lineTo(seg[seg.length-1][0], padT+ph);
+        ctx.lineTo(seg[0][0], padT+ph);
+        ctx.closePath(); ctx.fill();
+        ctx.restore();
+      }
+    }
+    ctx.restore();
+  }
+  plot(sp, 70, 102, '#22d3ee', true);
+  plot(hr, 20, 170, '#26d068', true);
+
+  /* Plot up to 3 most recent raised alarm markers as dashed callout pills */
+  const raised=(s.events||[]).filter(e=>e.raised && (s.now_ms-e.t_ms)<=winSec*1000).slice(0,3);
+  const usedX=[];
+  raised.forEach((e,idx)=>{
+    const secAgo=(s.now_ms-e.t_ms)/1000;
+    const px=padL+((winSec-secAgo)/winSec)*pw;
+    if(usedX.some(ux=>Math.abs(ux-px)<88)) return;
+    usedX.push(px);
+    ctx.save();
+    ctx.strokeStyle='rgba(157,177,199,.45)'; ctx.setLineDash([3,3]); ctx.lineWidth=1;
+    ctx.beginPath(); ctx.moveTo(px,padT); ctx.lineTo(px,padT+ph); ctx.stroke();
+    ctx.setLineDash([]);
+    const tStr=fmtT(e.t_ms).slice(0,5);
+    const label=e.name.length>15?e.name.slice(0,14)+'…':e.name;
+    ctx.font='600 9.5px ui-monospace, Menlo, monospace';
+    const bw=Math.max(84, ctx.measureText(label).width+16);
+    const bx=Math.max(padL+2, Math.min(w-padR-bw-2, px-bw/2));
+    const by=padT+ph-36-(idx%2)*34;
+    ctx.fillStyle='rgba(16,28,45,.92)'; ctx.strokeStyle=PRIO_COL[e.prio]||'#2c4666'; ctx.lineWidth=1;
+    rrect(ctx, bx, by, bw, 30, 5); ctx.fill(); ctx.stroke();
+    ctx.fillStyle='#9db1c7'; ctx.font='9.5px ui-monospace, Menlo, monospace'; ctx.textAlign='center';
+    ctx.fillText(tStr, bx+bw/2, by+11);
+    ctx.fillStyle='#e6eff8'; ctx.font='600 9.5px ui-monospace, Menlo, monospace';
+    ctx.fillText(label, bx+bw/2, by+23);
+    ctx.restore();
   });
 }
 
-/* ---------- lanes ---------- */
-const LANE_L={pg_core:['Alarm core','prio 50 · RR'],pg_sensor:['Sensor','prio 45 · RR'],pg_display:['Display','prio 10 · RR'],pg_stress:['CPU stress','prio 9 · RR']};
-function lanes(s){
-  const W=120000, now=s.now_ms, t0=now-W; let html='';
+/* ---------- Jitter Histogram ---------- */
+function drawHist(c, bins){
+  const r=c.getBoundingClientRect(); if(!r.width||!r.height) return;
+  const d=window.devicePixelRatio||1; c.width=Math.round(r.width*d); c.height=Math.round(r.height*d);
+  const ctx=c.getContext('2d'); ctx.setTransform(d,0,0,d,0,0); ctx.clearRect(0,0,r.width,r.height);
+  const labels=['<10','<25','<50','<100','<250','<500','<2k','≥2k µs'];
+  const tot=bins.reduce((a,b)=>a+b,0)||1;
+  const bw=r.width/8, H=r.height-22;
+  bins.forEach((b,i)=>{
+    const f=b/tot, hh=b?Math.max(3, Math.sqrt(f)*(H-14)):0;
+    ctx.fillStyle=i>=7?'#ef4444':i>=5?'#eab308':'#22c55e';
+    rrect(ctx, i*bw+6, H-hh, bw-12, hh, [3,3,0,0]); ctx.fill();
+    ctx.fillStyle='#697f98'; ctx.font='10.5px ui-monospace, Menlo, monospace'; ctx.textAlign='center';
+    ctx.fillText(labels[i], i*bw+bw/2, r.height-5);
+    if(b){
+      ctx.fillStyle='#e6eff8';
+      ctx.fillText((f*100).toFixed(f<0.01?2:1)+'%', i*bw+bw/2, Math.max(12, H-hh-5));
+    }
+  });
+}
+
+/* ---------- Fault Isolation Lanes HTML Builder ---------- */
+const LANE_L={pg_core:'Alarm Core',pg_sensor:'Sensor',pg_display:'Display',pg_stress:'CPU Stress'};
+function buildLanesHtml(s){
+  const W=120000, now=s.now_ms, t0=now-W;
+  let html='';
   for(const p of s.procs){
-    if(p.name==='pg_stress' && !p.wanted && !p.hist.length) continue;
-    const segs=[]; let cur=null;
-    const hs=p.hist.slice();
+    if(p.name==='pg_stress' && !p.wanted && !p.alive) continue;
+    const segs=[], hs=p.hist.slice();
     let state=null, since=s.boot_ms;
     for(const [t,up] of hs){ if(state!==null) segs.push([since,t,state]); state=up; since=t; }
     if(state!==null) segs.push([since,now,state]);
     let bars='';
-    for(const [a,b,up] of segs){ if(b<t0) continue; const l=Math.max(0,(a-t0)/W*100), r=Math.min(100,(b-t0)/W*100); if(r<=l) continue;
-      bars+=`<i class="${up?'up':'down'} ${p.name==='pg_core'?'core':''}" style="left:${l}%;width:${Math.max(r-l, up?0:0.6)}%"></i>`; }
-    /* restart markers: every 'up' transition after the first */
-    hs.forEach(([t,up],k)=>{ if(up && k>0 && t>=t0) bars+=`<b title="restarted" style="left:${(t-t0)/W*100}%"></b>`; });
-    const L=LANE_L[p.name]||[p.name,''];
-    html+=`<div class="lane"><div class="nm">${L[0]}<small>${L[1]}</small></div><div class="bar">${bars}</div>
-      <div class="st"><span class="dot ${p.alive?'':'off'}"></span>${p.alive?('pid '+p.pid):'restarting'} · ↻${p.restarts}</div></div>`;
+    for(const [a,b,up] of segs){
+      if(b<t0) continue;
+      const l=Math.max(0,(a-t0)/W*100), rr=Math.min(100,(b-t0)/W*100);
+      if(rr<=l) continue;
+      bars+=`<i class="${up?'up':'down'} ${p.name==='pg_core'?'core':''}" style="left:${l}%;width:${Math.max(rr-l, up?0:0.7)}%"></i>`;
+    }
+    const baseIdx=(p.hist_count||hs.length)-hs.length;
+    hs.forEach(([t,up],k)=>{ if(up && (baseIdx+k)>0 && t>=t0) bars+=`<b title="restarted" style="left:${(t-t0)/W*100}%"></b>`; });
+    const label=LANE_L[p.name]||p.name;
+    html+=`<div class="lane"><div class="nm">${esc(label)} <span style="color:var(--mute);font-weight:400">p${Number(p.prio)}</span></div><div class="bar">${bars}</div>
+      <div class="st"><span class="dot ${p.alive?'':'off'}"></span>${p.alive?('pid '+Number(p.pid)):'down'} · ↻${Number(p.restarts)}</div></div>`;
   }
-  $('lanes').innerHTML=html;
+  return html;
 }
 
-/* ---------- state ---------- */
-const fmtT=ms=>{ const d=new Date(Date.now()-(st.now_ms-ms)); return d.toTimeString().slice(0,8); };
+/* ---------- Sidebar Process Fleet Cards ---------- */
+function renderProcSidebar(s){
+  let up=0, tot=0, totalRestarts=0, html='';
+  for(const p of s.procs){
+    totalRestarts+=p.restarts;
+    if(p.name!=='pg_stress'){ tot++; if(p.alive) up++; }
+    const cls = p.name==='pg_core' && p.alive ? 'core'
+              : (!p.alive && p.wanted) ? 'down'
+              : (p.name==='pg_stress' && p.alive) ? 'stress-on' : '';
+    const dotCls = p.alive ? '' : (p.wanted ? 'off' : 'idle');
+    const stTxt = p.alive ? `pid ${p.pid} · ↻${p.restarts}` : (p.wanted ? 'restarting…' : 'standby · off');
+    html+=`<button class="pcard ${cls}" data-proc="${esc(p.name)}">
+      <div class="pcard-top"><span class="pcard-name">${esc(LANE_L[p.name]||p.name)}</span><span class="pcard-prio">PRIO ${Number(p.prio)}</span></div>
+      <div class="pcard-meta"><span class="pcard-dot ${dotCls}"></span><span>${esc(stTxt)}</span></div>
+    </button>`;
+  }
+  $('proc-cards').innerHTML=html;
+  $('proc-up-cnt').textContent=`${up}/${tot}`;
+  $('nav-restarts').textContent=`${totalRestarts}↻`;
+}
+
+/* ---------- Main State Render ---------- */
+const fmtT=ms=>{ const d=new Date(Date.now()-((st?st.now_ms:ms)-ms)); return d.toTimeString().slice(0,8); };
+
 function render(s){
-  $('plat').textContent=s.platform; $('plat').className='badge '+(s.qnx?'rt':'shim');
-  $('sched').textContent=s.qnx?'real-time':'host shim · no RT'; $('sched').className='badge '+(s.qnx?'rt':'shim');
-  const v=s.vitals, a=s.alarms;
-  $('hr').textContent = v.hr==null||v.hr<0 ? '--' : Math.round(v.hr);
-  $('spo2').textContent = v.spo2==null||v.spo2<0 ? '--' : Math.round(v.spo2);
-  $('vhr').classList.toggle('alarm', a.active.some(n=>/CARDIA|ASYSTOLE/.test(n)));
-  $('vsp').classList.toggle('alarm', a.active.some(n=>/SpO2/.test(n)));
-  $('sqi').textContent = v.sensor_ok ? 'signal OK' : 'NO SIGNAL';
-  const realS = (v.scenario & 256) != 0;
-  $('tag1').textContent = realS ? 'IR · PPG' : 'II · ECG';
-  $('tag2').textContent = realS ? 'RED · PPG' : 'PLETH';
-  $('scale1').textContent = realS ? 'PPG · 200 Hz' : '25 mm/s · 1 mV';
-  const bar=$('alarmbar'); bar.className = a.top? 'p'+a.top : '';
-  if(a.active.length){ $('alarmtxt').textContent=a.active.join(' · ');
-    $('alarmsub').textContent=(a.top===3?'High priority':a.top===2?'Medium priority':'Advisory')+(a.silenced_s>0?` · audio paused ${Math.ceil(a.silenced_s)} s`:''); }
-  else { $('alarmtxt').textContent='No active alarms'; $('alarmsub').textContent=`Alarm core pid ${s.core.pid} · heartbeat ${s.core.hb_age_ms.toFixed(1)} ms ago · ${SCN_L[v.scenario]||v.scenario}`; }
-  $('silence').textContent = a.silenced_s>0 ? 'Resume audio' : 'Pause audio 2:00';
+  const v=s.vitals, a=s.alarms, c=s.core;
+  const realS=Boolean(v.real);
+  const mo=Boolean(s.monitor_only);
 
-  spark($('sphr'), s.trend.hr, '#4ee38a', 20, 180); spark($('spsp'), s.trend.spo2, '#41d3f0', 70, 100);
-  lanes(s);
+  /* Top bar */
+  $('plat-pill').textContent=s.qnx ? s.platform : 'HOST SHIM · NO RT';
+  $('plat-pill').className='brand-sub'+(s.qnx?'':' shim');
+  $('sched-lbl').textContent=s.qnx ? 'QNX 8.0 Real-Time · SCHED_RR' : `${s.platform} · Best-Effort`;
 
-  const c=s.core; $('miss').textContent=c.misses.toLocaleString(); $('kmiss').className='kpi '+(c.misses?'bad':'good');
-  $('jmax').innerHTML=c.jit_max_us.toLocaleString()+'<small>µs</small>';
-  $('ldet').innerHTML=(c.loss_detect_us? (c.loss_detect_us/1000).toFixed(1):'—')+'<small>ms</small>';
-  hist($('hist'), c.jit_hist);
-  $('tnote').textContent=`${c.ticks.toLocaleString()} ticks · deadline ${c.deadline_us.toLocaleString()} µs · sample→core latency avg ${c.lat_avg_us.toFixed(0)} µs, max ${c.lat_max_us.toLocaleString()} µs${s.stress?' · CPU stress ON':''}`;
+  const lp=$('live-pill');
+  if(a.top===3){ lp.className='live-pill crit'; $('live-txt').textContent=`HIGH ALARM: ${a.active.join(' · ')}`; }
+  else if(a.top===2){ lp.className='live-pill warn'; $('live-txt').textContent=`MED ALARM: ${a.active.join(' · ')}`; }
+  else { lp.className='live-pill'; $('live-txt').textContent=`LIVE TELEMETRY (CONNECTED · ${c.lat_avg_us.toFixed(0)} µs IPC · HB ${c.hb_age_ms.toFixed(1)} ms)`; }
 
-  const ev=s.events;
-  $('evcount').textContent = ev.length? `${ev.length} most recent · kept by the core, not the display` : 'Kept by the core, not the display';
-  $('events').innerHTML = ev.length? ev.map(e=>`<li class="${e.raised?'':'clr'} ${blackouts.some(([a,b])=>e.t_ms>=a&&e.t_ms<=b)?'blackout':''}"><span class="t">${fmtT(e.t_ms)}</span><span class="pi" style="background:${e.raised?PRIO_COL[e.prio]:'transparent'};border:1px solid ${PRIO_COL[e.prio]}"></span><span>${e.raised?'':'cleared · '}${e.name}</span><span class="lat">${e.raised&&e.lat_us?'+'+(e.lat_us>=10000?(e.lat_us/1000).toFixed(0)+' ms':(e.lat_us/1000).toFixed(2)+' ms'):''}</span></li>`).join('') : '<li class="empty">No alarms yet. Pick a patient condition to trigger one.</li>';
+  /* Bell & audio chip */
+  $('bell-cnt').textContent=a.active.length;
+  $('bell-cnt').className='bell-cnt'+(a.active.length?' hot':'');
+  const ac=$('top-audio');
+  if(a.silenced_s>0){
+    ac.className='audio-chip muted'; $('top-audio-ico').textContent='🔇';
+    $('top-audio-lbl').textContent=`PAUSED ${Math.ceil(a.silenced_s)}s`;
+  } else if(AudioEngine.isReady()){
+    ac.className='audio-chip on'; $('top-audio-ico').textContent='🔊';
+    $('top-audio-lbl').textContent=a.active.length?'ALARMING':'AUDIO ON';
+  } else {
+    ac.className='audio-chip'; $('top-audio-ico').textContent='🔈';
+    $('top-audio-lbl').textContent='ENABLE AUDIO';
+  }
 
-  document.querySelectorAll('#scn button').forEach(b=>b.setAttribute('aria-pressed', b.dataset.s==(v.scenario&255)));
-  $('stress').setAttribute('aria-pressed', s.stress); $('stressst').textContent=s.stress?'On':'Off';
+  /* Subbar patient metadata */
+  $('sub-corepid').textContent=c.pid||'—';
+  $('sub-boots').textContent=c.boots||'—';
+  $('sub-frontend').textContent=realS?'MAX30102 I²C':'Synthetic ECG/Pleth';
+  $('sub-scn').textContent=SCN_FULL[v.scenario]||v.scenario;
+
+  /* Alarm bar (visible when alarms active) */
+  const bar=$('alarmbar');
+  if(a.active.length){
+    bar.className='show p'+a.top;
+    $('alarmtxt').textContent=a.active.join(' · ');
+    const audNote=a.silenced_s>0?`Audio paused (${Math.ceil(a.silenced_s)} s)`
+      :(AudioEngine.isReady()?'Web Audio alarm active':'Click anywhere or Test Audio to enable sound');
+    $('alarmsub').textContent=`${a.top===3?'High Priority':a.top===2?'Medium Priority':'Advisory'} · ${audNote}`;
+    $('alarmbar-sil').textContent=a.silenced_s>0?'Resume Audio':'Pause Audio 2:00';
+  } else {
+    bar.className='';
+  }
+  $('silence-lbl').textContent=a.silenced_s>0?`Resume (${Math.ceil(a.silenced_s)}s)`:'Alarm Pause';
+  AudioEngine.tick(a.top, a.silenced_s>0);
+
+  /* Wave captions & badges */
+  const hrStr=v.hr==null||v.hr<0?'--':String(Math.round(v.hr));
+  const spStr=v.spo2==null||v.spo2<0?'--':String(Math.round(v.spo2));
+  $('wave-sub').textContent=realS
+    ?`Time Window: 6s · MAX30102 PPG · 200 Hz · Live Feed: ${v.sensor_ok?'Running':'Signal Lost'}`
+    :`Time Window: 6s · Sweep: 25 mm/s · Lead II · 250 Hz · Live Feed: ${v.sensor_ok?'Running':'Signal Lost'}`;
+  $('tag1').textContent=realS?'IR PPG · MAX30102':'ECG Lead II · x1.0';
+  $('tag2').textContent=realS?'RED PPG · MAX30102':'SpO₂ PLETH';
+  $('sqi').textContent=!v.sensor_ok?' · NO SIGNAL':(v.quality===false?' · POOR SIGNAL':' · signal OK');
+  $('wbadge-hr').textContent=`♥ ${hrStr} bpm`;
+  $('wbadge-sp').textContent=`${spStr} %`;
+  $('wbadge-jit').textContent=`${c.jit_last_us} µs (max ${c.jit_max_us})`;
+
+  /* Vital Cards */
+  const hrAlarm=a.active.some(n=>/CARDIA|ASYSTOLE/.test(n));
+  const spAlarm=a.active.some(n=>/SpO2/.test(n));
+  $('hr').textContent=hrStr; $('hr').className='vnum green'+(hrAlarm?' alarm-val':'');
+  $('spo2').textContent=spStr; $('spo2').className='vnum cyan'+(spAlarm?' alarm-val':'');
+  $('vhr').classList.toggle('alarm-ring', hrAlarm);
+  $('vsp').classList.toggle('alarm-ring', spAlarm);
+  $('pr-mirror').textContent=hrStr+' bpm';
+  $('hb-age').textContent=c.hb_age_ms>=0?c.hb_age_ms.toFixed(1)+' ms':'—';
+  $('smp-cnt').textContent=c.samples.toLocaleString();
+  $('tr-hr').textContent=hrStr; $('tr-sp').textContent=spStr;
+
+  const rp=$('rhythm-pill');
+  if(!v.sensor_ok){ rp.className='rhythm-pill crit'; rp.textContent='SENSOR LOST'; }
+  else if(a.active.includes('ASYSTOLE')){ rp.className='rhythm-pill crit'; rp.textContent='ASYSTOLE'; }
+  else if(a.active.includes('TACHYCARDIA')){ rp.className='rhythm-pill warn'; rp.textContent='TACHYCARDIA'; }
+  else if(a.active.includes('BRADYCARDIA')){ rp.className='rhythm-pill warn'; rp.textContent='BRADYCARDIA'; }
+  else if(v.hr!=null&&v.hr>0){ rp.className='rhythm-pill'; rp.textContent='SINUS RHYTHM'; }
+  else { rp.className='rhythm-pill warn'; rp.textContent='ACQUIRING'; }
+
+  const sqp=$('sqi-pill');
+  if(!v.sensor_ok){ sqp.className='rhythm-pill crit'; sqp.textContent='NO SIGNAL'; }
+  else if(v.quality===false){ sqp.className='rhythm-pill warn'; sqp.textContent='POOR SIGNAL'; }
+  else if(spAlarm){ sqp.className='rhythm-pill crit'; sqp.textContent=a.active.includes('SpO2 CRITICAL')?'SpO₂ CRITICAL':'SpO₂ LOW'; }
+  else { sqp.className='rhythm-pill cyan'; sqp.textContent='PERFUSION OK'; }
+
+  /* Timing mini cards + timing view */
+  $('jmax').textContent=c.jit_max_us.toLocaleString();
+  $('miss').textContent=c.misses.toLocaleString();
+  $('ticks-cnt').textContent=c.ticks.toLocaleString();
+  $('latavg').textContent=c.lat_avg_us.toFixed(0);
+  $('ldet').textContent=c.loss_detect_us?(c.loss_detect_us/1000).toFixed(1)+' ms':'— ms';
+  $('gaps-cnt').textContent=c.gaps.toLocaleString();
+  $('nav-misses').textContent=c.misses;
+  $('nav-misses').className='pill'+(c.misses?' alert':'');
+
+  /* Operator console states */
+  $('consnote').textContent=mo?'LOCKED':'ACTIVE';
+  document.querySelectorAll('#scn button').forEach(b=>{
+    b.setAttribute('aria-pressed', String(b.dataset.s===v.scenario));
+    b.disabled=mo;
+  });
+  document.querySelectorAll('#drills button').forEach(b=>{ b.disabled=mo; });
+  $('quick-headline').disabled=mo;
+  $('stress').disabled=mo;
+  $('stress').setAttribute('aria-pressed', String(Boolean(s.stress)));
+  $('stress').classList.toggle('active-warn', Boolean(s.stress));
+  $('stressst').textContent=s.stress?'On':'Off';
+
+  /* Sidebar processes & lanes */
+  renderProcSidebar(s);
+  const lanesHtml=buildLanesHtml(s);
+  $('lanes-compact').innerHTML=lanesHtml;
+
+  /* Charts for active view */
+  if(activeView==='dashboard'){
+    if(ecgMini.length>=10) drawSpark($('sphr'), ecgMini, '#26d068', -0.45, 1.35, true);
+    else drawSpark($('sphr'), s.trend.hr, '#26d068', 20, 180, false);
+    drawSpark($('spsp'), s.trend.spo2, '#22d3ee', 70, 100, false);
+    drawJitterWave($('jitwave'), c.jit_recent||[], c.deadline_us);
+    drawTrend($('trend'), s);
+  } else if(activeView==='isolation'){
+    $('lanes-full').innerHTML=lanesHtml;
+    $('proc-table').innerHTML=s.procs.map(p=>`<tr>
+      <td><b>${esc(p.name)}</b></td>
+      <td>${Number(p.prio)} · RR</td>
+      <td>${p.alive?Number(p.pid):'—'}</td>
+      <td style="color:${p.alive?'var(--green)':(p.wanted?'var(--red)':'var(--mute)')}">${p.alive?'ALIVE':(p.wanted?'RESTARTING':'STOPPED')}</td>
+      <td>${Number(p.restarts)}</td>
+      <td>${p.alive?p.up_s.toFixed(1)+' s':'—'}</td>
+      <td>${esc(PROC_ROLE[p.name]||'')}</td>
+    </tr>`).join('');
+  } else if(activeView==='timing'){
+    $('t-miss').textContent=c.misses.toLocaleString();
+    $('t-kmiss').className='kpi-box '+(c.misses?'bad':'good');
+    $('t-jmax').textContent=c.jit_max_us.toLocaleString()+' µs';
+    $('t-latavg').textContent=c.lat_avg_us.toFixed(1)+' µs';
+    $('t-ldet').textContent=c.loss_detect_us?(c.loss_detect_us/1000).toFixed(1)+' ms':'— ms';
+    $('tnote').textContent=`${c.ticks.toLocaleString()} ticks · deadline ${c.deadline_us.toLocaleString()} µs · max IPC ${c.lat_max_us.toLocaleString()} µs${s.stress?' · CPU STRESS ON':''}`;
+    drawHist($('hist'), c.jit_hist||[]);
+    drawJitterWave($('jitwave-lg'), c.jit_recent||[], c.deadline_us);
+  } else if(activeView==='settings'){
+    $('aud-state-sub').textContent=AudioEngine.isReady()?'AudioContext running':'Locked until user gesture (click any test button)';
+    $('sys-info-tb').innerHTML=[
+      ['Platform', s.platform],
+      ['Scheduler', s.sched],
+      ['QNX Native RT', s.qnx?'Yes':'No (POSIX host shim)'],
+      ['Control Mode', mo?'Monitor-only (drills blocked)':'Demo fault drills enabled (CSRF guarded)'],
+      ['Display Isolation', '/pg_state mapped PROT_READ (pid '+s.display_pid+')'],
+      ['Core Watchdog', 'pid '+c.pid+' · boot #'+c.boots+' · hb '+c.hb_age_ms.toFixed(1)+' ms ago'],
+      ['Core Tick Rate', '100 Hz · deadline '+c.deadline_us+' µs'],
+      ['Sensor Rate', realS?'MAX30102 I²C (200 Hz)':'Synthetic ECG/Pleth (250 Hz)']
+    ].map(([k,val])=>`<tr><td style="color:var(--mute)">${esc(k)}</td><td style="color:var(--text)">${esc(val)}</td></tr>`).join('');
+  }
+
+  /* Logs & Bottom Recent Activity Ticker */
+  const ev=s.events||[];
+  $('nav-evcnt').textContent=ev.length;
+  $('evcount').textContent=ev.length?`${ev.length} most recent events · persisted in /pg_state`:'No alarms recorded yet';
+
+  if(ev.length){
+    $('activity-items').innerHTML=ev.slice(0,5).map(e=>{
+      const bo=blackouts.some(([a0,b0])=>e.t_ms>=a0&&e.t_ms<=b0);
+      const lat=e.raised&&e.lat_us?' (+'+(e.lat_us>=10000?(e.lat_us/1000).toFixed(0)+'ms':(e.lat_us/1000).toFixed(2)+'ms')+')':'';
+      return `<span class="act-item ${bo?'blackout':''}"><span class="adot" style="background:${e.raised?PRIO_COL[e.prio]:'#475569'}"></span><span style="color:var(--mute)">${esc(fmtT(e.t_ms))}</span><span>${e.raised?'':'Cleared: '}${esc(e.name)}${esc(lat)}</span></span>`;
+    }).join('');
+  } else {
+    $('activity-items').innerHTML='<span style="color:var(--mute)">No alarms yet — normal sinus telemetry active.</span>';
+  }
+
+  if(activeView==='logs'){
+    const filtered=ev.filter(e=>{
+      if(logFilter==='raised') return e.raised;
+      if(logFilter==='blackout') return blackouts.some(([a0,b0])=>e.t_ms>=a0&&e.t_ms<=b0);
+      return true;
+    });
+    $('events-tbody').innerHTML=filtered.length?filtered.map(e=>{
+      const bo=blackouts.some(([a0,b0])=>e.t_ms>=a0&&e.t_ms<=b0);
+      const lat=e.raised&&e.lat_us?(e.lat_us>=10000?(e.lat_us/1000).toFixed(0)+' ms':(e.lat_us/1000).toFixed(2)+' ms'):'—';
+      const plbl=e.prio===3?'HIGH':e.prio===2?'MED':'LOW';
+      return `<tr class="${e.raised?'':'clr'} ${bo?'blackout':''}">
+        <td>${esc(fmtT(e.t_ms))}</td>
+        <td><span class="pbadge p${Number(e.prio)}">${plbl}</span></td>
+        <td>${e.raised?'RAISED':'CLEARED'}${bo?' · OUTAGE':''}</td>
+        <td style="color:var(--text);font-weight:600">${esc(e.name)}</td>
+        <td>${esc(lat)}</td>
+      </tr>`;
+    }).join(''):'<tr><td colspan="5" style="color:var(--mute);padding:16px">No matching alarm events.</td></tr>';
+  }
 }
 
-const blackouts=[];
+/* ---------- Display Reconnect Recap ---------- */
 function onReconnect(s){
-  const now=s.now_ms, gone=downSince? (performance.now()-downSince):0;
+  const now=s.now_ms;
+  let gone=downSince?(performance.now()-downSince):0;
+  if(!gone){
+    const disp=s.procs.find(p=>p.name==='pg_display');
+    if(disp && disp.hist.length>=2){
+      const h=disp.hist, lastUp=h[h.length-1], prevDown=h[h.length-2];
+      if(lastUp[1]===1 && prevDown[1]===0 && lastUp[0]>=prevDown[0]) gone=lastUp[0]-prevDown[0];
+    }
+  }
   const from=now-gone-500;
   blackouts.push([from, now]);
-  const missed=s.events.filter(e=>e.t_ms>=from && e.raised);
-  const prev=lastDisplayPid;
-  $('recapsub').textContent=`Display was down ${(gone/1000).toFixed(1)} s (pid ${prev} → ${s.display_pid}). Alarm core pid ${s.core.pid} never stopped: ${missed.length} alarm${missed.length===1?'':'s'} raised meanwhile.`;
-  $('recapl').innerHTML = missed.length? missed.reverse().map(e=>`<li><span style="color:${PRIO_COL[e.prio]}">${e.name}</span><span>+${(e.lat_us/1000).toFixed(2)} ms</span></li>`).join('') : '<li>No alarms during the gap.</li>';
+  if(blackouts.length>32) blackouts.shift();
+  const missed=(s.events||[]).filter(e=>e.t_ms>=from && e.raised);
+  const coreMsg=(!lastCorePid || s.core.pid===lastCorePid)
+    ?`Alarm core pid ${s.core.pid} never stopped`
+    :`Alarm core restarted (pid ${lastCorePid} → ${s.core.pid})`;
+  $('recapsub').textContent=`Display was down ${(gone/1000).toFixed(1)} s (pid ${lastDisplayPid} → ${s.display_pid}). ${coreMsg}: ${missed.length} alarm${missed.length===1?'':'s'} raised meanwhile.`;
+  $('recapl').innerHTML=missed.length
+    ?missed.slice().reverse().map(e=>`<li><span style="color:${PRIO_COL[e.prio]}">${esc(e.name)}</span><span>+${(e.lat_us/1000).toFixed(2)} ms</span></li>`).join('')
+    :'<li style="color:var(--mute)">No alarms raised during the gap.</li>';
   $('recap').classList.add('show');
+}
+
+/* ---------- Abortable Non-Overlapping Polling ---------- */
+async function fetchJson(url, ms){
+  const ctrl=new AbortController();
+  const tid=setTimeout(()=>ctrl.abort(), ms);
+  try{
+    const r=await fetch(url,{cache:'no-store', signal:ctrl.signal});
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    return await r.json();
+  } finally { clearTimeout(tid); }
 }
 
 async function pollState(){
   try{
-    const r=await fetch('/api/state',{cache:'no-store'}); const s=await r.json();
+    const s=await fetchJson('/api/state', 800);
     if(!ok || (lastDisplayPid && s.display_pid!==lastDisplayPid)){ $('down').classList.remove('show'); onReconnect(s); }
-    ok=true; fails=0; downSince=0; st=s; lastDisplayPid=s.display_pid; render(s);
+    ok=true; fails=0; downSince=0; st=s; lastDisplayPid=s.display_pid; lastCorePid=s.core.pid;
+    render(s);
   }catch(e){
     if(++fails>=2 && ok){ ok=false; downSince=performance.now()-500; $('down').classList.add('show'); }
+  } finally {
+    setTimeout(pollState, 250);
   }
 }
-async function pollWave(){
-  if(!ok) { ecg.flat(25); pleth.flat(25); return; }
-  try{
-    const r=await fetch('/api/wave?from='+waveIdx,{cache:'no-store'}); const w=await r.json();
-    if(waveIdx===0||w.to<waveIdx){ waveIdx=w.to; return; }
-    waveIdx=w.to; ecg.push(w.ecg); pleth.push(w.pleth);
-  }catch(e){}
-}
-setInterval(pollState,250); setInterval(pollWave,100);
-setInterval(()=>{ $('clock').textContent=new Date().toTimeString().slice(0,8); if(downSince) $('downfor').textContent='down '+((performance.now()-downSince)/1000).toFixed(1)+' s · reconnecting…'; },100);
 
-const ctl=q=>fetch('/api/ctl?'+q,{method:'POST'}).catch(()=>{});
-$('scn').innerHTML=SCN.map(s=>`<button data-s="${s}" aria-pressed="false">${SCN_L[s]}</button>`).join('');
-$('scn').onclick=e=>{const b=e.target.closest('button'); if(b) ctl('scenario='+b.dataset.s);};
-document.querySelector('.drill').onclick=e=>{const b=e.target.closest('button'); if(!b)return;
-  if(b.dataset.crash) ctl('crash=1'); else ctl('kill='+b.dataset.kill+(b.dataset.inject?'&inject='+b.dataset.inject:'')+(b.dataset.hold?'&hold='+b.dataset.hold:'')); };
-$('stress').onclick=()=>ctl('stress='+(st&&st.stress?0:1));
-$('silence').onclick=()=>ctl('silence='+(st&&st.alarms.silenced_s>0?0:1));
+async function pollWave(){
+  try{
+    if(!ok){ if(activeView==='dashboard'){ ecg.flat(25); pleth.flat(25); } return; }
+    const w=await fetchJson('/api/wave?from='+waveIdx, 600);
+    if(w.to<waveIdx){ waveIdx=w.to; return; }
+    const first=(waveIdx===0);
+    waveIdx=w.to;
+    if(w.ecg && w.ecg.length){
+      for(let i=0;i<w.ecg.length;i+=2) ecgMini.push(w.ecg[i]);
+      if(ecgMini.length>320) ecgMini.splice(0, ecgMini.length-320);
+      if(activeView==='dashboard'){
+        ecg.push(w.ecg);
+        pleth.push(w.pleth);
+        if(first) drawSpark($('sphr'), ecgMini, '#26d068', -0.45, 1.35, true);
+      }
+    }
+  }catch(e){
+  } finally {
+    setTimeout(pollWave, 100);
+  }
+}
+
+/* ---------- Navigation & Event Wiring ---------- */
+const VIEWS=['dashboard','isolation','timing','logs','settings'];
+function switchView(v){
+  if(!VIEWS.includes(v)) return;
+  activeView=v;
+  if(location.hash!=='#'+v) history.replaceState(null, '', '#'+v);
+  document.querySelectorAll('#nav-list .nav-btn').forEach(b=>b.classList.toggle('active', b.dataset.view===v));
+  document.querySelectorAll('.view').forEach(el=>el.classList.toggle('active', el.id==='view-'+v));
+  if(v==='dashboard'){ setTimeout(()=>{ ecg.resize(); pleth.resize(); if(st) render(st); }, 20); }
+  else if(st){ render(st); }
+}
+
+const ctl=q=>fetch('/api/ctl?'+q,{method:'POST',headers:{'X-PG-Ctl':'1'}})
+  .then(r=>{ if(!r.ok) $('consnote').textContent='HTTP '+r.status; })
+  .catch(()=>{});
+
+$('scn').innerHTML=SCN.map(s=>`<button class="scn-btn" data-s="${s}" title="${SCN_FULL[s]}" aria-pressed="false">${SCN_L[s]}</button>`).join('');
+$('scn').onclick=e=>{ const b=e.target.closest('button'); if(b && !b.disabled) ctl('scenario='+b.dataset.s); };
+
+$('drills').onclick=e=>{
+  const b=e.target.closest('button'); if(!b||b.disabled) return;
+  if(b.dataset.crash) ctl('crash=1');
+  else if(b.dataset.kill) ctl('kill='+b.dataset.kill+(b.dataset.inject?'&inject='+b.dataset.inject:'')+(b.dataset.hold?'&hold='+b.dataset.hold:''));
+};
+
+$('quick-headline').onclick=()=>{ if(!$('quick-headline').disabled) ctl('kill=display&inject=desaturation&hold=6000'); };
+$('stress').onclick=()=>{ if(!$('stress').disabled) ctl('stress='+(st&&st.stress?0:1)); };
+
+function toggleSilence(){
+  const wasReady=AudioEngine.isReady();
+  AudioEngine.unlock();
+  if(!st) return;
+  if(st.alarms.active.length && !wasReady && st.alarms.silenced_s<=0){ render(st); return; }
+  ctl('silence='+(st.alarms.silenced_s>0?0:1));
+}
+$('silence').onclick=toggleSilence;
+$('alarmbar-sil').onclick=toggleSilence;
+$('top-audio').onclick=()=>{
+  if(!AudioEngine.isReady()) AudioEngine.playPattern(1, ()=>{ if(st) render(st); });
+  else toggleSilence();
+};
+$('test-audio').onclick=()=>AudioEngine.playPattern(st&&st.alarms.top?st.alarms.top:2, ()=>{ if(st) render(st); });
+$('test-p3').onclick=()=>AudioEngine.playPattern(3, ()=>{ if(st) render(st); });
+$('test-p2').onclick=()=>AudioEngine.playPattern(2, ()=>{ if(st) render(st); });
+$('test-p1').onclick=()=>AudioEngine.playPattern(1, ()=>{ if(st) render(st); });
+$('aud-vol').oninput=e=>{ const v=Number(e.target.value); $('aud-vol-lbl').textContent=v+'%'; AudioEngine.setVol(v/100); };
+
+$('nav-list').onclick=e=>{ const b=e.target.closest('.nav-btn'); if(b) switchView(b.dataset.view); };
+$('bell-btn').onclick=()=>switchView('logs');
+$('activity-more').onclick=()=>switchView('logs');
+$('proc-cards').onclick=e=>{
+  const c=e.target.closest('.pcard'); if(!c) return;
+  if(c.dataset.proc==='pg_stress' && st && !st.monitor_only) ctl('stress='+(st.stress?0:1));
+  else switchView('isolation');
+};
+$('log-filters').onclick=e=>{
+  const b=e.target.closest('.fbtn'); if(!b) return;
+  logFilter=b.dataset.f;
+  document.querySelectorAll('#log-filters .fbtn').forEach(x=>x.classList.toggle('active', x===b));
+  if(st) render(st);
+};
 $('recapx').onclick=()=>$('recap').classList.remove('show');
+
+/* Clock + audio heartbeat */
+setInterval(()=>{
+  const now=new Date();
+  const dd=String(now.getDate()).padStart(2,'0');
+  $('clock').textContent=`${dd} ${MONTHS[now.getMonth()]} ${now.getFullYear()} ${now.toTimeString().slice(0,8)}`;
+  if(downSince) $('downfor').textContent='down '+((performance.now()-downSince)/1000).toFixed(1)+' s · reconnecting…';
+  if(st && st.alarms) AudioEngine.tick(st.alarms.top, st.alarms.silenced_s>0);
+}, 100);
+
+const initHash=location.hash.slice(1);
+if(VIEWS.includes(initHash)) switchView(initHash);
+pollState();
+pollWave();
 </script>
 </body>
 </html>

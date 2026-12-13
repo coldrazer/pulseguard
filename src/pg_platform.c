@@ -5,10 +5,12 @@
 #define _GNU_SOURCE
 #include "pg_platform.h"
 
+#include <ctype.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
 #include <sched.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -91,17 +93,43 @@ const char *pg_platform_name(void)
 }
 
 /* ------------------------------------------------------------------- shm */
+static const char *pg_instance_tag(char *buf, size_t n)
+{
+    const char *env = getenv("PG_INSTANCE");
+    if (!env || !*env) return NULL;
+    size_t j = 0;
+    for (size_t i = 0; env[i] && j + 1 < n; i++) {
+        unsigned char c = (unsigned char)env[i];
+        if (isalnum(c) || c == '_' || c == '-') buf[j++] = (char)c;
+    }
+    buf[j] = '\0';
+    return j ? buf : NULL;
+}
+
+static void pg_scoped_shm_name(const char *base, char *out, size_t n)
+{
+    char tag[24];
+    if (pg_instance_tag(tag, sizeof tag))
+        snprintf(out, n, "%s_%s", base, tag);
+    else
+        snprintf(out, n, "%s", base);
+}
+
 void *pg_shm_map(const char *name, size_t size, int create, int writable)
 {
+    char scoped[64];
+    pg_scoped_shm_name(name, scoped, sizeof scoped);
+
     int flags = writable ? O_RDWR : O_RDONLY;
     if (create) {
-        shm_unlink(name);
+        shm_unlink(scoped);
         flags = O_RDWR | O_CREAT | O_EXCL;
     }
-    int fd = shm_open(name, flags, 0660);
+    int fd = shm_open(scoped, flags, 0600);
     if (fd < 0) return NULL;
     if (create && ftruncate(fd, (off_t)size) != 0) {
         close(fd);
+        shm_unlink(scoped);
         return NULL;
     }
     void *p = mmap(NULL, size, writable ? (PROT_READ | PROT_WRITE) : PROT_READ,
@@ -112,11 +140,41 @@ void *pg_shm_map(const char *name, size_t size, int create, int writable)
     return p;
 }
 
+void pg_shm_unmap(void *ptr, size_t size)
+{
+    if (ptr) munmap(ptr, size);
+}
+
+int pg_shm_live_supervisor(void)
+{
+    pg_sys_t *y = pg_shm_map(PG_SHM_SYS, sizeof(pg_sys_t), 0, 0);
+    if (!y) return 0;
+    int pid = 0;
+    if (y->magic == PG_MAGIC && y->supervisor_pid > 1 &&
+        y->supervisor_pid != getpid() &&
+        (kill((pid_t)y->supervisor_pid, 0) == 0 || errno == EPERM)) {
+        pid = y->supervisor_pid;
+    }
+    munmap(y, sizeof(pg_sys_t));
+    return pid;
+}
+
 void pg_shm_unlink_all(void)
 {
-    shm_unlink(PG_SHM_STATE);
-    shm_unlink(PG_SHM_SYS);
-    shm_unlink(PG_SHM_CTL);
+    char scoped[64];
+    pg_scoped_shm_name(PG_SHM_STATE, scoped, sizeof scoped); shm_unlink(scoped);
+    pg_scoped_shm_name(PG_SHM_SYS,   scoped, sizeof scoped); shm_unlink(scoped);
+    pg_scoped_shm_name(PG_SHM_CTL,   scoped, sizeof scoped); shm_unlink(scoped);
+#ifndef __QNXNTO__
+    char sock[96];
+    char tag[24];
+    unsigned long uid = (unsigned long)getuid();
+    if (pg_instance_tag(tag, sizeof tag))
+        snprintf(sock, sizeof sock, "/tmp/pulseguard_core_%lu_%s.sock", uid, tag);
+    else
+        snprintf(sock, sizeof sock, "/tmp/pulseguard_core_%lu.sock", uid);
+    unlink(sock);
+#endif
 }
 
 /* ===================================================================== */
@@ -153,17 +211,30 @@ struct pg_srv {
     name_attach_t *att;
     int      coid;
     timer_t  timer;
+    int      has_timer;
     uint64_t period_ns;
     uint64_t next_tick_ns;
 };
+
+static void pg_scoped_core_name(char *out, size_t n)
+{
+    char tag[24];
+    if (pg_instance_tag(tag, sizeof tag))
+        snprintf(out, n, "%s_%s", PG_CORE_NAME, tag);
+    else
+        snprintf(out, n, "%s", PG_CORE_NAME);
+}
 
 pg_srv_t *pg_srv_open(uint64_t period_ns)
 {
     pg_srv_t *s = calloc(1, sizeof *s);
     if (!s) return NULL;
+    s->coid = -1;
     s->period_ns = period_ns;
 
-    s->att = name_attach(NULL, PG_CORE_NAME, 0);
+    char cname[64];
+    pg_scoped_core_name(cname, sizeof cname);
+    s->att = name_attach(NULL, cname, 0);
     if (!s->att) { perror("name_attach"); free(s); return NULL; }
 
     s->coid = ConnectAttach(0, 0, s->att->chid, _NTO_SIDE_CHANNEL, 0);
@@ -175,6 +246,7 @@ pg_srv_t *pg_srv_open(uint64_t period_ns)
         perror("timer_create");
         goto fail;
     }
+    s->has_timer = 1;
 
     /* Absolute, phase-locked start so expected tick times are exact. */
     uint64_t first = pg_now_ns() + period_ns;
@@ -191,7 +263,9 @@ pg_srv_t *pg_srv_open(uint64_t period_ns)
     return s;
 
 fail:
-    name_detach(s->att, 0);
+    if (s->has_timer) timer_delete(s->timer);
+    if (s->coid != -1) ConnectDetach(s->coid);
+    if (s->att) name_detach(s->att, 0);
     free(s);
     return NULL;
 }
@@ -200,9 +274,10 @@ int pg_srv_wait(pg_srv_t *s, pg_sample_t *out, uint64_t *tick_expected_ns)
 {
     for (;;) {
         pg_rx_t msg;
-        int rcvid = MsgReceive(s->att->chid, &msg, sizeof msg, NULL);
+        struct _msg_info info;
+        int rcvid = MsgReceive(s->att->chid, &msg, sizeof msg, &info);
         if (rcvid == -1) {
-            if (errno == EINTR) continue;
+            if (errno == EINTR) return PG_EV_INTR;
             return PG_EV_ERROR;
         }
         if (rcvid == 0) {                       /* pulse */
@@ -211,15 +286,13 @@ int pg_srv_wait(pg_srv_t *s, pg_sample_t *out, uint64_t *tick_expected_ns)
                 *tick_expected_ns = s->next_tick_ns;
                 s->next_tick_ns += s->period_ns;
                 /* If ticks were coalesced (timer overrun: QNX does not queue a
-                 * second pulse while one is pending), resync the phase so the
-                 * next expected tick is the next grid point after now. The
-                 * old test (next + period <= now) left up to two periods of
-                 * lag after one lost pulse, so every later tick was counted
-                 * as ~1 period late (a deadline miss) until the core
-                 * restarted. */
+                 * second pulse while one is pending), resync in O(1) so the
+                 * next expected tick is always the next grid point after now. */
                 uint64_t now = pg_now_ns();
-                while (s->next_tick_ns <= now)
-                    s->next_tick_ns += s->period_ns;
+                if (s->next_tick_ns <= now) {
+                    uint64_t skip = (now - s->next_tick_ns) / s->period_ns + 1;
+                    s->next_tick_ns += skip * s->period_ns;
+                }
                 return PG_EV_TICK;
             }
             case _PULSE_CODE_DISCONNECT:
@@ -231,16 +304,25 @@ int pg_srv_wait(pg_srv_t *s, pg_sample_t *out, uint64_t *tick_expected_ns)
                 continue;
             }
         }
+        /* Validate minimum header length before inspecting msg.type. */
+        if (info.msglen < (int32_t)sizeof(uint16_t)) {
+            MsgError(rcvid, EMSGSIZE);
+            continue;
+        }
         /* name_open() sends an _IO_CONNECT; accept it. */
         if (msg.type == _IO_CONNECT) {
             MsgReply(rcvid, EOK, NULL, 0);
             continue;
         }
-        if (msg.type > _IO_BASE && msg.type <= _IO_MAX) {
+        if (msg.type >= _IO_BASE && msg.type <= _IO_MAX) {
             MsgError(rcvid, ENOSYS);
             continue;
         }
         if (msg.type == PG_MSG_SAMPLE) {
+            if (info.msglen != (int32_t)sizeof(pg_msg_t)) {
+                MsgError(rcvid, EMSGSIZE);
+                continue;
+            }
             *out = msg.sample.smp;
             MsgReply(rcvid, EOK, NULL, 0);      /* unblock sensor at once */
             return PG_EV_SAMPLE;
@@ -252,9 +334,9 @@ int pg_srv_wait(pg_srv_t *s, pg_sample_t *out, uint64_t *tick_expected_ns)
 void pg_srv_close(pg_srv_t *s)
 {
     if (!s) return;
-    timer_delete(s->timer);
-    ConnectDetach(s->coid);
-    name_detach(s->att, 0);
+    if (s->has_timer) timer_delete(s->timer);
+    if (s->coid != -1) ConnectDetach(s->coid);
+    if (s->att) name_detach(s->att, 0);
     free(s);
 }
 
@@ -262,7 +344,9 @@ struct pg_cli { int coid; };
 
 pg_cli_t *pg_cli_open(void)
 {
-    int coid = name_open(PG_CORE_NAME, 0);
+    char cname[64];
+    pg_scoped_core_name(cname, sizeof cname);
+    int coid = name_open(cname, 0);
     if (coid == -1) return NULL;
     pg_cli_t *c = malloc(sizeof *c);
     if (!c) { name_close(coid); return NULL; }
@@ -273,6 +357,7 @@ pg_cli_t *pg_cli_open(void)
 int pg_cli_send(pg_cli_t *c, const pg_sample_t *smp)
 {
     pg_msg_t m;
+    memset(&m, 0, sizeof m);
     m.type = PG_MSG_SAMPLE;
     m.subtype = 0;
     m.smp = *smp;
@@ -291,27 +376,47 @@ void pg_cli_close(pg_cli_t *c)
 
 struct pg_srv {
     int      fd;
+    char     sock_path[96];
     uint64_t period_ns;
     uint64_t next_tick_ns;
 };
+
+static void pg_scoped_sock_path(char *out, size_t n)
+{
+    char tag[24];
+    unsigned long uid = (unsigned long)getuid();
+    if (pg_instance_tag(tag, sizeof tag))
+        snprintf(out, n, "/tmp/pulseguard_core_%lu_%s.sock", uid, tag);
+    else
+        snprintf(out, n, "/tmp/pulseguard_core_%lu.sock", uid);
+}
 
 pg_srv_t *pg_srv_open(uint64_t period_ns)
 {
     pg_srv_t *s = calloc(1, sizeof *s);
     if (!s) return NULL;
     s->fd = socket(AF_UNIX, SOCK_DGRAM, 0);
-    if (s->fd < 0) { free(s); return NULL; }
+    if (s->fd < 0 || s->fd >= FD_SETSIZE) {
+        if (s->fd >= 0) close(s->fd);
+        free(s);
+        return NULL;
+    }
+    pg_scoped_sock_path(s->sock_path, sizeof s->sock_path);
     struct sockaddr_un a;
     memset(&a, 0, sizeof a);
     a.sun_family = AF_UNIX;
-    strncpy(a.sun_path, PG_CORE_SOCK, sizeof a.sun_path - 1);
-    unlink(PG_CORE_SOCK);
-    if (bind(s->fd, (struct sockaddr *)&a, sizeof a) != 0) {
+    snprintf(a.sun_path, sizeof a.sun_path, "%s", s->sock_path);
+    unlink(s->sock_path);
+    mode_t old_um = umask(0077);
+    int brc = bind(s->fd, (struct sockaddr *)&a, sizeof a);
+    umask(old_um);
+    if (brc != 0) {
         perror("bind core socket");
         close(s->fd);
         free(s);
         return NULL;
     }
+    chmod(s->sock_path, 0600);
     s->period_ns = period_ns;
     s->next_tick_ns = pg_now_ns() + period_ns;
     return s;
@@ -324,18 +429,20 @@ int pg_srv_wait(pg_srv_t *s, pg_sample_t *out, uint64_t *tick_expected_ns)
         if (now >= s->next_tick_ns) {
             *tick_expected_ns = s->next_tick_ns;
             s->next_tick_ns += s->period_ns;
-            while (s->next_tick_ns + s->period_ns <= now)
-                s->next_tick_ns += s->period_ns;
+            if (s->next_tick_ns <= now) {
+                uint64_t skip = (now - s->next_tick_ns) / s->period_ns + 1;
+                s->next_tick_ns += skip * s->period_ns;
+            }
             return PG_EV_TICK;
         }
         uint64_t d = s->next_tick_ns - now;
-        struct timeval tv = { (time_t)(d / 1000000000ull), (suseconds_t)((d % 1000000000ull) / 1000) };
+        struct timespec ts = { (time_t)(d / 1000000000ull), (long)(d % 1000000000ull) };
         fd_set rf;
         FD_ZERO(&rf);
         FD_SET(s->fd, &rf);
-        int r = select(s->fd + 1, &rf, NULL, NULL, &tv);
+        int r = pselect(s->fd + 1, &rf, NULL, NULL, &ts, NULL);
         if (r < 0) {
-            if (errno == EINTR) continue;
+            if (errno == EINTR) return PG_EV_INTR;
             return PG_EV_ERROR;
         }
         if (r > 0 && FD_ISSET(s->fd, &rf)) {
@@ -349,7 +456,7 @@ void pg_srv_close(pg_srv_t *s)
 {
     if (!s) return;
     close(s->fd);
-    unlink(PG_CORE_SOCK);
+    unlink(s->sock_path);
     free(s);
 }
 
@@ -357,13 +464,15 @@ struct pg_cli { int fd; struct sockaddr_un a; };
 
 pg_cli_t *pg_cli_open(void)
 {
-    if (access(PG_CORE_SOCK, F_OK) != 0) return NULL;
+    char path[96];
+    pg_scoped_sock_path(path, sizeof path);
+    if (access(path, F_OK) != 0) return NULL;
     pg_cli_t *c = calloc(1, sizeof *c);
     if (!c) return NULL;
     c->fd = socket(AF_UNIX, SOCK_DGRAM, 0);
     if (c->fd < 0) { free(c); return NULL; }
     c->a.sun_family = AF_UNIX;
-    strncpy(c->a.sun_path, PG_CORE_SOCK, sizeof c->a.sun_path - 1);
+    snprintf(c->a.sun_path, sizeof c->a.sun_path, "%s", path);
     return c;
 }
 

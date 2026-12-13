@@ -21,10 +21,10 @@ endif
 
 ARCH     ?= aarch64le
 QCC      ?= qcc
-QCCFLAGS := -Vgcc_nto$(ARCH) -O2 -g -Wall -std=gnu11 -D_QNX_SOURCE
+QCCFLAGS := -Vgcc_nto$(ARCH) -O2 -g -Wall -Wextra -Wno-unused-parameter -std=gnu11 -D_QNX_SOURCE
 QNXLIBS  := -lm -lsocket
 
-.PHONY: all host qnx clean run image
+.PHONY: all host qnx clean run deploy
 
 all: host
 host: $(addprefix build/host/,$(BINS))
@@ -34,11 +34,14 @@ build/ui_html.h: $(SRC)/ui/index.html scripts/embed_ui.py
 	@mkdir -p build
 	python3 scripts/embed_ui.py $< $@
 
-build/host/%: $(SRC)/%.c $(COMMON) $(HDRS) build/ui_html.h
+build/host/pg_display: build/ui_html.h
+build/qnx-$(ARCH)/pg_display: build/ui_html.h
+
+build/host/%: $(SRC)/%.c $(COMMON) $(HDRS)
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -Ibuild -I$(SRC) -o $@ $< $(COMMON) $(HOSTLIBS)
 
-build/qnx-$(ARCH)/%: $(SRC)/%.c $(COMMON) $(HDRS) build/ui_html.h
+build/qnx-$(ARCH)/%: $(SRC)/%.c $(COMMON) $(HDRS)
 	@mkdir -p $(dir $@)
 	$(QCC) $(QCCFLAGS) -Ibuild -I$(SRC) -o $@ $< $(COMMON) $(QNXLIBS)
 
